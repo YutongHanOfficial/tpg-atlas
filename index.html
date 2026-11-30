@@ -255,11 +255,11 @@ function baseKind(){return curBase==='dark'?'dark':'light';}
 
 // ---- GeoJSON ----
 var feats=new Array(N);
-for(i=0;i<N;i++){var p=P[i];feats[i]={type:'Feature',geometry:{type:'Point',coordinates:[p[1],p[0]]},properties:{s:p[2],d:p[3],r:p[4],p:p[5],c:p[6],k:p[7]}};}
+for(i=0;i<N;i++){var p=P[i];feats[i]={type:'Feature',geometry:{type:'Point',coordinates:[p[1],p[0]]},properties:{s:p[2],d:p[3],r:p[4],p:p[5],c:p[6],k:p[7],la:p[0],lo:p[1]}};}
 var guessesFC={type:'FeatureCollection',features:feats};
 var answersFC={type:'FeatureCollection',features:D.truth.map(function(t){return {type:'Feature',geometry:{type:'Point',coordinates:[t[1],t[0]]},properties:{r:t[2],s:t[3]}};})};
 var LIVE=window.TPG_LIVE||{round:null,guesses:[]};
-var liveFC={type:'FeatureCollection',features:(LIVE.guesses||[]).map(function(g){return {type:'Feature',geometry:{type:'Point',coordinates:[g[1],g[0]]},properties:{pending:g[2],pl:g[3],d:g[4],k:g[5]}};})};
+var liveFC={type:'FeatureCollection',features:(LIVE.guesses||[]).map(function(g){return {type:'Feature',geometry:{type:'Point',coordinates:[g[1],g[0]]},properties:{pending:g[2],pl:g[3],d:g[4],k:g[5],la:g[0],lo:g[1]}};})};
 
 var STYLES={dark:'https://tiles.openfreemap.org/styles/dark',light:'https://tiles.openfreemap.org/styles/positron',streets:'https://tiles.openfreemap.org/styles/liberty'};
 var curBase='dark';
@@ -377,13 +377,13 @@ function setBase(key){curBase=key;map.setStyle(STYLES[key]);if(baseIv)clearInter
 function finalTipHTML(ft){var pr=ft.properties,rn=pr.r,nR=roundN[rn]||0,g=ft.geometry.coordinates,ans=truthByRound[rn];
   return '<div class="nm"><b>'+esc(players[pr.p])+'</b></div>'+
     '<div class="row">Round <b>'+rn+'</b> &middot; Season '+pr.s+'</div>'+
-    '<div class="row">Guess <b>'+fc(g[1])+', '+fc(g[0])+'</b></div>'+
+    '<div class="row">Guess <b>'+fc(pr.la)+', '+fc(pr.lo)+'</b></div>'+
     '<div class="row">Answer <b>'+esc(countries[pr.c])+'</b>'+(ans?' &middot; <b>'+fc(ans[0])+', '+fc(ans[1])+'</b>':'')+'</div>'+
     '<div class="row mi">'+fmtD(pr.d)+' off'+(pr.k?' &middot; #'+pr.k+(nR?' of '+nR:''):'')+'</div>';}
 function liveTipHTML(ft){var pr=ft.properties,g=ft.geometry.coordinates,ans=(LIVE.lat!=null)?[LIVE.lat,LIVE.lon]:null;
   return '<div class="nm"><b>'+esc(pr.pl)+'</b></div>'+
     '<div class="row">Round <b>'+LIVE.round+'</b> &middot; <span class="live">live</span></div>'+
-    '<div class="row">Guess <b>'+fc(g[1])+', '+fc(g[0])+'</b></div>'+
+    '<div class="row">Guess <b>'+fc(pr.la)+', '+fc(pr.lo)+'</b></div>'+
     '<div class="row">Target <b>'+esc(LIVE.country||'?')+'</b>'+(ans?' &middot; <b>'+fc(ans[0])+', '+fc(ans[1])+'</b>':'')+'</div>'+
     '<div class="row mi">'+fmtD(pr.d)+' off'+(pr.k?' &middot; ~#'+pr.k:'')+' &middot; '+(pr.pending==1?'<span class="pend">pending</span>':'<span class="live">verified</span>')+'</div>';}
 function stackTipHTML(fs){var rows=fs.map(function(f){
