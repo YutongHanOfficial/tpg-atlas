@@ -345,9 +345,9 @@ function updateLegend(){var pts=view==='points';
   if(pts){var g=[];for(var s=0;s<=1.0001;s+=1/12){g.push(accAt(DMAX*s*s)+' '+(s*100).toFixed(1)+'%');}
     bar.style.background='linear-gradient(90deg,'+g.join(',')+')';
     t.innerHTML='Accuracy &mdash; distance ('+unit+')';
-    var ticks=unit==='mi'?[0,1000,3000,6000,12000]:[0,1500,5000,11000,20000];
+    var ticks=unit==='mi'?[0,1000,4000,12000]:[0,2000,7000,20000];
     ax.innerHTML=ticks.map(function(v){var vkm=unit==='mi'?v/MI:v,p=Math.sqrt(Math.max(0,Math.min(1,vkm/DMAX)))*100;
-      var st=p<=1?'left:0':(p>=99?'right:0':'left:'+p.toFixed(1)+'%;transform:translateX(-50%)');
+      var st=p<=2?'left:0':(p>=92?'right:0':'left:'+p.toFixed(1)+'%;transform:translateX(-50%)');
       return '<span style="'+st+'">'+fmtN(v)+'</span>';}).join('');
   }else{bar.style.background=HEATLEG[baseKind()];t.textContent='Guess density';ax.innerHTML='<span style="left:0">fewer</span><span style="right:0">more</span>';}}
 
