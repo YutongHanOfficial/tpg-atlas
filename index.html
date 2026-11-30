@@ -63,7 +63,12 @@ label.chk input{accent-color:var(--accent);width:16px;height:16px}
 label.chk.off{color:var(--faint);cursor:default}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pop{position:absolute;top:calc(100% + 8px);left:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--shadow);padding:12px;width:260px;max-width:calc(100vw - 20px);display:flex;flex-direction:column;gap:11px;transform-origin:top left;animation:pop .13s var(--ease)}
-#layersPop{left:auto;right:0;transform-origin:top right}
+#layersPop,#resetPop{left:auto;right:0;transform-origin:top right}
+.pop.confirm{width:244px}
+.confirm-q{font-family:var(--disp);font-weight:700;font-size:14px;color:var(--ink)}
+.confirm-actions{justify-content:flex-end;gap:8px}
+.btn.danger{background:color-mix(in srgb,var(--bad) 16%,transparent);border-color:color-mix(in srgb,var(--bad) 48%,var(--line));color:#ffd7cc}
+.btn.danger:hover{border-color:color-mix(in srgb,var(--bad) 72%,var(--line))}
 @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
 .poprow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .pop .num{width:60px;font:inherit;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r1);padding:6px 8px;font-variant-numeric:tabular-nums}
@@ -222,6 +227,17 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
       </div>
       <span class="sep"></span>
       <button class="btn" id="share" title="Copy a link to this exact view">Copy link</button>
+      <div class="grp">
+        <button class="btn" id="resetFiltersBtn" aria-haspopup="true" aria-expanded="false">Reset filters</button>
+        <div class="pop confirm" id="resetPop" hidden>
+          <div class="confirm-q">Reset all filters?</div>
+          <div class="hintrow">Clears the player, round, and season filters. Basemap, view, and layers stay as they are.</div>
+          <div class="poprow confirm-actions">
+            <button class="btn" id="resetCancel">Cancel</button>
+            <button class="btn danger" id="resetOk">Reset</button>
+          </div>
+        </div>
+      </div>
       <button class="btn" id="reset">Reset view</button>
     </div>
   </header>
@@ -534,10 +550,11 @@ function wirePop(btn,pop,onOpen){btn.addEventListener('click',function(){var h=p
 // Keep a popover fully within the viewport no matter where its button wraps to.
 function clampPop(pop){if(!pop||pop.hidden)return;pop.style.marginLeft='0px';var r=pop.getBoundingClientRect(),vw=document.documentElement.clientWidth,pad=10,m=0;
   if(r.right>vw-pad)m=(vw-pad)-r.right;if(r.left+m<pad)m=pad-r.left;pop.style.marginLeft=m+'px';}
-function closeAllPops(){['roundsPop','layersPop'].forEach(function(id){var p=document.getElementById(id);if(p){p.hidden=true;}});document.getElementById('roundsBtn').setAttribute('aria-expanded','false');document.getElementById('layersBtn').setAttribute('aria-expanded','false');}
+function closeAllPops(){['roundsPop','layersPop','resetPop'].forEach(function(id){var p=document.getElementById(id);if(p)p.hidden=true;});['roundsBtn','layersBtn','resetFiltersBtn'].forEach(function(id){var b=document.getElementById(id);if(b)b.setAttribute('aria-expanded','false');});}
 wirePop(document.getElementById('roundsBtn'),document.getElementById('roundsPop'),function(){clampPop(document.getElementById('roundsPop'));});
 wirePop(document.getElementById('layersBtn'),document.getElementById('layersPop'),function(){clampPop(document.getElementById('layersPop'));});
-addEventListener('resize',function(){clampPop(document.getElementById('roundsPop'));clampPop(document.getElementById('layersPop'));});
+wirePop(document.getElementById('resetFiltersBtn'),document.getElementById('resetPop'),function(){clampPop(document.getElementById('resetPop'));});
+addEventListener('resize',function(){clampPop(document.getElementById('roundsPop'));clampPop(document.getElementById('layersPop'));clampPop(document.getElementById('resetPop'));});
 document.addEventListener('mousedown',function(e){if(!e.target.closest('.grp'))closeAllPops();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeAllPops();});
 
@@ -637,8 +654,10 @@ function applyMapLabels(){try{var ly=(map.getStyle()||{}).layers||[];ly.forEach(
 // reset / clear
 var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 document.getElementById('reset').addEventListener('click',function(){map.flyTo({center:[12,28],zoom:1.4,duration:reduce?0:700});});
-document.getElementById('clearf').addEventListener('click',function(){D.meta.seasons.forEach(function(s){seasonOn[s]=true;});[].forEach.call(sc.querySelectorAll('button'),function(x){x.setAttribute('aria-pressed','true');});
-  clearPlayers();renderChips();setRange(1,RMAX);});
+function resetFilters(){D.meta.seasons.forEach(function(s){seasonOn[s]=true;});[].forEach.call(sc.querySelectorAll('button'),function(x){x.setAttribute('aria-pressed','true');});clearPlayers();renderChips();setRange(1,RMAX);}
+document.getElementById('clearf').addEventListener('click',resetFilters);
+document.getElementById('resetCancel').addEventListener('click',closeAllPops);
+document.getElementById('resetOk').addEventListener('click',function(){resetFilters();closeAllPops();});
 
 // reflect any shared-config state into the controls, then boot
 [].forEach.call(seg.children,function(x){x.setAttribute('aria-pressed',String(x.dataset.v===view));});
