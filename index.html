@@ -236,7 +236,7 @@ var pcount=new Int32Array(players.length);for(var i=0;i<N;i++)pcount[P[i][5]]++;
 var playersByCount=Array.from({length:players.length},function(_,k){return k;}).sort(function(a,b){return pcount[b]-pcount[a];});
 var truthByRound={};D.truth.forEach(function(t){truthByRound[t[2]]=[t[0],t[1]];});
 var EMPTY={type:'FeatureCollection',features:[]};
-function fc(v){return (+v).toFixed(5);}
+function fc(v){return ''+v;}
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 
 // ---- accuracy ramp (shared: points, lines, legend) ----
