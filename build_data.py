@@ -86,8 +86,8 @@ def build_points(rounds, players, finalized_max):
         valid = [d for _, d in ds if d is not None]
         for s, d in ds:
             rank = (1 + sum(1 for x in valid if x < d)) if d is not None else 0
-            pts.append([s["latitude"], s["longitude"], int(r["season"]), int(round(d)) if d is not None else -1, n, pget(str(s["discord_id"])), ci, rank])
-        truth.append([tlat, tlon, n, int(r["season"]), ci, 1 if r.get("water") else 0])
+            pts.append([round(s["latitude"], 5), round(s["longitude"], 5), int(r["season"]), int(round(d)) if d is not None else -1, n, pget(str(s["discord_id"])), ci, rank])
+        truth.append([round(tlat, 5), round(tlon, 5), n, int(r["season"]), ci, 1 if r.get("water") else 0])
     meta = {"generated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "nSub": len(pts), "nRounds": len(want), "nPlayers": len(pl), "seasons": sorted({p[2] for p in pts}), "maxDist": max((p[3] for p in pts), default=0)}
     dumpjs("window.TPG", {"meta": meta, "countries": countries, "players": pl, "roundN": roundN, "pts": pts, "truth": truth}, os.path.join(HERE, "points.js"))
     print("points.js rebuilt: %d guesses, %d rounds" % (len(pts), len(want)))
@@ -104,7 +104,7 @@ def build_live(rounds, players):
         if lat is None or lon is None: return
         try: d = int(round(hav(tlat, tlon, lat, lon)))
         except Exception: d = -1
-        guesses.append([lat, lon, pend, name, d])
+        guesses.append([round(lat, 5), round(lon, 5), pend, name, d])
     try:
         for s in get("%s/submissions/game/%d/round/%d" % (BASE, GAME, rn)):
             add(s.get("latitude"), s.get("longitude"), 0, players.get(str(s["discord_id"]), "Unknown"))
@@ -120,7 +120,7 @@ def build_live(rounds, players):
         g.append((1 + sum(1 for x in valid if x < g[4])) if g[4] >= 0 else 0)  # provisional rank by distance
     nv = sum(1 for g in guesses if g[2] == 0); npd = len(guesses) - nv
     dumpjs("window.TPG_LIVE", {"round": rn, "season": int(cur["season"]), "countryIso": iso, "country": cname,
-        "lat": tlat, "lon": tlon, "water": 1 if cur.get("water") else 0,
+        "lat": round(tlat, 5), "lon": round(tlon, 5), "water": 1 if cur.get("water") else 0,
         "generated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "nVerified": nv, "nPending": npd, "guesses": guesses}, os.path.join(HERE, "live.js"))
     print("live.js: round %d (%s), %d verified + %d pending" % (rn, cname or iso, nv, npd))
 
