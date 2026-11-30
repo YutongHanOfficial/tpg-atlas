@@ -97,21 +97,32 @@ def build_live(rounds, players):
     if not ongoing:
         dumpjs("window.TPG_LIVE", {"round": None, "guesses": []}, os.path.join(HERE, "live.js")); print("live.js: no ongoing round"); return
     cur = max(ongoing, key=round_num); rn = round_num(cur)
+    tlat, tlon = cur["latitude"], cur["longitude"]
+    iso = (cur.get("country") or "").upper(); cname = ISO2.get(iso, "")
     guesses = []
+    def add(lat, lon, pend, name):
+        if lat is None or lon is None: return
+        try: d = int(round(hav(tlat, tlon, lat, lon)))
+        except Exception: d = -1
+        guesses.append([round(lat, 5), round(lon, 5), pend, name, d])
     try:
         for s in get("%s/submissions/game/%d/round/%d" % (BASE, GAME, rn)):
-            guesses.append([round(s["latitude"], 5), round(s["longitude"], 5), 0, players.get(str(s["discord_id"]), "Unknown")])
+            add(s.get("latitude"), s.get("longitude"), 0, players.get(str(s["discord_id"]), "Unknown"))
     except Exception as e:
         print("verified fetch failed:", e)
     try:
         for s in get("%s/pending/%d" % (BASE, GAME)):
-            if s.get("latitude") is None: continue
-            guesses.append([round(s["latitude"], 5), round(s["longitude"], 5), 1, players.get(str(s.get("player")), "Unknown")])
+            add(s.get("latitude"), s.get("longitude"), 1, players.get(str(s.get("player")), "Unknown"))
     except Exception as e:
         print("pending fetch failed:", e)
+    valid = sorted(g[4] for g in guesses if g[4] >= 0)
+    for g in guesses:
+        g.append((1 + sum(1 for x in valid if x < g[4])) if g[4] >= 0 else 0)  # provisional rank by distance
     nv = sum(1 for g in guesses if g[2] == 0); npd = len(guesses) - nv
-    dumpjs("window.TPG_LIVE", {"round": rn, "season": int(cur["season"]), "generated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "nVerified": nv, "nPending": npd, "guesses": guesses}, os.path.join(HERE, "live.js"))
-    print("live.js: round %d, %d verified + %d pending" % (rn, nv, npd))
+    dumpjs("window.TPG_LIVE", {"round": rn, "season": int(cur["season"]), "countryIso": iso, "country": cname,
+        "lat": round(tlat, 5), "lon": round(tlon, 5), "water": 1 if cur.get("water") else 0,
+        "generated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "nVerified": nv, "nPending": npd, "guesses": guesses}, os.path.join(HERE, "live.js"))
+    print("live.js: round %d (%s), %d verified + %d pending" % (rn, cname or iso, nv, npd))
 
 def main():
     rounds = get("%s/rounds/%d" % (BASE, GAME))
