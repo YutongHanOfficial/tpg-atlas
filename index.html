@@ -97,7 +97,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .legend{position:absolute;left:max(14px,env(safe-area-inset-left,0px));bottom:16px;z-index:2;border-radius:var(--r2);padding:11px 13px;max-width:min(300px,72vw)}
 .legend .t{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--faint);font-weight:600;margin-bottom:8px}
 .legend .bar{height:10px;border-radius:5px}
-.legend .ax{display:flex;justify-content:space-between;margin-top:5px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend .ax{position:relative;height:1.35em;margin-top:5px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend .ax span{position:absolute;top:0;white-space:nowrap}
 .hint{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:16px;z-index:2;font-size:11px;color:var(--muted);border-radius:var(--r1);padding:6px 10px;pointer-events:none}
 .tip{position:absolute;pointer-events:none;z-index:9;border-radius:var(--r2);padding:9px 11px;max-width:230px;opacity:0;transition:opacity .09s ease;will-change:transform}
 .tip.show{opacity:1}
@@ -295,7 +296,7 @@ function buildFilter(pset){var f=['all',seasonExpr(),roundExpr()];if(pset)f.push
 function liveInFilter(){
   if(LIVE.round==null)return false;
   if(LIVE.season!=null&&seasonOn[LIVE.season]===false)return false;
-  return roundMode==='list'?(listRounds.indexOf(LIVE.round)>=0):(rMax>=RMAX);
+  return roundMode==='list'?(listRounds.indexOf(LIVE.round)>=0):(rMax>=RMAX&&rMin<RMAX);
 }
 function liveVisible(){return view==='points'&&showLive&&liveInFilter();}
 function setLiveVis(){if(map.getLayer('live-pts'))map.setLayoutProperty('live-pts','visibility',liveVisible()?'visible':'none');}
@@ -332,14 +333,23 @@ function updateLines(act){var src=map.getSource('lines'),hint=document.getElemen
   var fx=[];for(var i=0;i<act.length;i++){var pr=act[i],ans=truthByRound[pr[4]];if(!ans)continue;
     fx.push({type:'Feature',properties:{d:pr[3]},geometry:{type:'LineString',coordinates:[[pr[1],pr[0]],[unwrap(pr[1],ans[1]),ans[0]]]}});}
   src.setData({type:'FeatureCollection',features:fx});}
+// Fan of lines from every guess in one round to that round's answer (drawn when a round is clicked).
+function setRoundLines(rn){var src=map.getSource('roundlines');if(!src)return;
+  var ans=rn==null?null:truthByRound[rn];
+  if(!ans){src.setData(EMPTY);return;}
+  var fx=[];for(var i=0;i<N;i++){var pr=P[i];if(pr[4]!==rn)continue;fx.push({type:'Feature',properties:{d:pr[3]},geometry:{type:'LineString',coordinates:[[pr[1],pr[0]],[unwrap(pr[1],ans[1]),ans[0]]]}});}
+  src.setData({type:'FeatureCollection',features:fx});}
 
 function updateLegend(){var pts=view==='points';
   var bar=document.getElementById('legBar'),t=document.getElementById('legT'),ax=document.getElementById('legAx');
   if(pts){var g=[];for(var s=0;s<=1.0001;s+=1/12){g.push(accAt(DMAX*s*s)+' '+(s*100).toFixed(1)+'%');}
     bar.style.background='linear-gradient(90deg,'+g.join(',')+')';
     t.innerHTML='Accuracy &mdash; distance ('+unit+')';
-    ax.innerHTML=[0,1250,5000,11250,20000].map(function(k){return '<span>'+fmtN(conv(k))+'</span>';}).join('');
-  }else{bar.style.background=HEATLEG[baseKind()];t.textContent='Guess density';ax.innerHTML='<span>fewer</span><span>more</span>';}}
+    var ticks=unit==='mi'?[0,1000,3000,6000,12000]:[0,1500,5000,11000,20000];
+    ax.innerHTML=ticks.map(function(v){var vkm=unit==='mi'?v/MI:v,p=Math.sqrt(Math.max(0,Math.min(1,vkm/DMAX)))*100;
+      var st=p<=1?'left:0':(p>=99?'right:0':'left:'+p.toFixed(1)+'%;transform:translateX(-50%)');
+      return '<span style="'+st+'">'+fmtN(v)+'</span>';}).join('');
+  }else{bar.style.background=HEATLEG[baseKind()];t.textContent='Guess density';ax.innerHTML='<span style="left:0">fewer</span><span style="right:0">more</span>';}}
 
 // ---- layers ----
 function labelBeforeId(){var ly=(map.getStyle()||{}).layers||[],lastLine=-1;
@@ -350,6 +360,7 @@ function addDataLayers(){
   if(!map.getSource('guesses'))map.addSource('guesses',{type:'geojson',data:guessesFC});
   if(!map.getSource('answers'))map.addSource('answers',{type:'geojson',data:answersFC});
   if(!map.getSource('lines'))map.addSource('lines',{type:'geojson',data:EMPTY});
+  if(!map.getSource('roundlines'))map.addSource('roundlines',{type:'geojson',data:EMPTY});
   if(!map.getSource('hoverline'))map.addSource('hoverline',{type:'geojson',data:EMPTY});
   if(!map.getSource('hoveranswer'))map.addSource('hoveranswer',{type:'geojson',data:EMPTY});
   if(!map.getSource('live'))map.addSource('live',{type:'geojson',data:liveFC});
@@ -362,6 +373,8 @@ function addDataLayers(){
   else{map.setPaintProperty('heat','heatmap-color',HEAT[kind]);map.setPaintProperty('heat','heatmap-opacity',HEATOP[curBase]);}
   if(!map.getLayer('lines-ly'))map.addLayer({id:'lines-ly',type:'line',source:'lines',layout:{'line-cap':'round'},paint:{
     'line-color':accExpr(),'line-width':['interpolate',['linear'],['zoom'],0,0.6,6,1.1,12,1.8],'line-opacity':0.5,'line-dasharray':[2,2]}},before);
+  if(!map.getLayer('roundlines-ly'))map.addLayer({id:'roundlines-ly',type:'line',source:'roundlines',layout:{'line-cap':'round'},paint:{
+    'line-color':accExpr(),'line-width':['interpolate',['linear'],['zoom'],0,0.9,6,1.8,12,2.8],'line-opacity':0.9}},before);
   if(!map.getLayer('pts'))map.addLayer({id:'pts',type:'circle',source:'guesses',layout:{visibility:view==='points'?'visible':'none'},paint:{
     'circle-color':accExpr(),
     'circle-radius':['interpolate',['linear'],['zoom'],0,1.4,3,2.2,6,3.4,10,5.6,14,8],
@@ -427,7 +440,7 @@ function showStack(fs){lastFeat=null;tip.classList.add('stack','pin');tip.innerH
 function placeTip(px,py){tip.hidden=false;var r=document.getElementById('map').getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,x=px,y=py-14,below=false;
   if(y-h<6){y=py+18;below=true;} x=Math.max(w/2+6,Math.min(r.width-w/2-6,x));
   tip.style.left=x+'px';tip.style.top=y+'px';tip.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)';tip.classList.add('show');}
-function clearHover(){tip.classList.remove('show','stack','pin');tip.hidden=true;lastFeat=null;setLine(null);}
+function clearHover(){tip.classList.remove('show','stack','pin');tip.hidden=true;lastFeat=null;setLine(null);setRoundLines(null);}
 tip.addEventListener('click',function(e){if(e.target.closest('.stkx')){pinned=false;clearHover();}});
 function guessLayers(){var a=[];if(view==='points'&&map.getLayer('pts'))a.push('pts');if(map.getLayer('live-pts')&&liveVisible())a.push('live-pts');return a;}
 function bindHover(){if(boundHover)return;boundHover=true;
@@ -436,8 +449,8 @@ function bindHover(){if(boundHover)return;boundHover=true;
   ['pts','live-pts','answers'].forEach(function(id){map.on('mousemove',id,hov);map.on('mouseenter',id,enter);map.on('mouseleave',id,leave);});
   map.on('click',function(e){if(view!=='points')return;var ls=guessLayers();
     var fs=ls.length?map.queryRenderedFeatures(e.point,{layers:ls}):[];
-    if(fs.length){pinned=true;if(fs.length===1)showSingle(fs[0]);else showStack(fs);placeTip(e.point.x,e.point.y);return;}
-    if(showAns&&map.getLayer('answers')){var as=map.queryRenderedFeatures(e.point,{layers:['answers']});if(as.length){pinned=true;showSingle(as[0]);placeTip(e.point.x,e.point.y);return;}}
+    if(fs.length){pinned=true;setRoundLines(null);if(fs.length===1)showSingle(fs[0]);else showStack(fs);placeTip(e.point.x,e.point.y);return;}
+    if(showAns&&map.getLayer('answers')){var as=map.queryRenderedFeatures(e.point,{layers:['answers']});if(as.length){pinned=true;showSingle(as[0]);setRoundLines(as[0].properties.r);placeTip(e.point.x,e.point.y);return;}}
     if(pinned){pinned=false;clearHover();}});}
 
 // ---- controls ----
