@@ -53,6 +53,8 @@ header{background:var(--panel);border-bottom:1px solid var(--line);z-index:6}
 .pill:hover{color:var(--ink);border-color:var(--faint)}
 .pill[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent-ink)}
 .pill.all[aria-pressed="true"]{background:color-mix(in srgb,var(--ink) 90%,transparent);border-color:var(--ink);color:var(--bg)}
+.pill.live{border-color:color-mix(in srgb,#19e5ff 42%,var(--line));color:#9fe9ff}
+.pill.live[aria-pressed="true"]{background:color-mix(in srgb,#19e5ff 20%,transparent);border-color:color-mix(in srgb,#19e5ff 60%,var(--line));color:#d4f5ff}
 .btn{border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font:inherit;font-weight:600;padding:7px 12px;border-radius:var(--r1);cursor:pointer;white-space:nowrap;transition:border-color .14s var(--ease),background-color .14s var(--ease)}
 .btn:hover{border-color:var(--faint)}
 .btn.drop b{color:var(--accent-ink);font-weight:700}
@@ -60,7 +62,8 @@ label.chk{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:va
 label.chk input{accent-color:var(--accent);width:16px;height:16px}
 label.chk.off{color:var(--faint);cursor:default}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.pop{position:absolute;top:calc(100% + 8px);left:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--shadow);padding:12px;width:260px;display:flex;flex-direction:column;gap:11px;transform-origin:top left;animation:pop .13s var(--ease)}
+.pop{position:absolute;top:calc(100% + 8px);left:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--shadow);padding:12px;width:260px;max-width:calc(100vw - 20px);display:flex;flex-direction:column;gap:11px;transform-origin:top left;animation:pop .13s var(--ease)}
+#layersPop{left:auto;right:0;transform-origin:top right}
 @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
 .poprow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .pop .num{width:60px;font:inherit;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r1);padding:6px 8px;font-variant-numeric:tabular-nums}
@@ -179,6 +182,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
             <button class="pill" data-n="25">Last 25</button>
             <button class="pill" data-n="50">Last 50</button>
             <button class="pill" data-n="100">Last 100</button>
+            <button class="pill live" data-n="live" id="liveRoundPill">Current</button>
           </div>
           <div class="poprow"><span class="lab">From</span><input class="num" id="rfrom" type="number" min="1" max="340" value="1"><span class="lab">to</span><input class="num" id="rto" type="number" min="1" max="340" value="340"></div>
           <div class="rr" id="rr"><div class="rrtrack"><div class="rrfill" id="rrfill"></div></div>
@@ -294,6 +298,9 @@ function liveInFilter(){
 }
 function liveVisible(){return view==='points'&&showLive&&liveInFilter();}
 function setLiveVis(){if(map.getLayer('live-pts'))map.setLayoutProperty('live-pts','visibility',liveVisible()?'visible':'none');}
+// Live features currently on screen, honoring the player filter.
+function visibleLive(){var pset=playerSet(),names=pset?pset.map(function(i){return players[i];}):null;return names?liveFC.features.filter(function(f){return names.indexOf(f.properties.pl)>=0;}):liveFC.features;}
+function liveVisibleCount(){return liveVisible()?visibleLive().length:0;}
 
 function apply(){
   var pset=playerSet(),f=buildFilter(pset);
@@ -304,11 +311,14 @@ function apply(){
   setLiveVis();updateLiveBanner();
   lastActive=collectActive(pset);
   updateStats(lastActive);updateLines(lastActive);
-  document.getElementById('empty').hidden=lastActive.length>0;
+  document.getElementById('empty').hidden=lastActive.length>0||liveVisibleCount()>0;
 }
 function collectActive(pset){var ps=pset?new Set(pset):null,lset=roundMode==='list'?new Set(listRounds):null,out=[];
   for(var i=0;i<N;i++){var pr=P[i];if(!seasonOn[pr[2]])continue;if(lset?!lset.has(pr[4]):(pr[4]<rMin||pr[4]>rMax))continue;if(ps&&!ps.has(pr[5]))continue;out.push(pr);}return out;}
+function statsHTML(rows){return rows.map(function(s){return '<div class="stat"><div class="n">'+s[1]+'</div><div class="k">'+s[0]+'</div></div>';}).join('');}
 function updateStats(act){var n=act.length,rs={},pp={},near=0,best=1e9,ds=[];
+  if(!n&&liveVisible()){var lv=visibleLive();if(lv.length){var lp={},ld=[];for(var j=0;j<lv.length;j++){lp[lv[j].properties.pl]=1;ld.push(lv[j].properties.d);}ld.sort(function(a,b){return a-b;});
+    document.getElementById('stats').innerHTML=statsHTML([['Submissions',fmtN(lv.length)],['Rounds','1'],['Players',fmtN(Object.keys(lp).length)],['Median miss',fmtD(ld[ld.length>>1])]]);return;}}
   for(var k=0;k<n;k++){var pr=act[k];rs[pr[4]]=1;pp[pr[5]]=1;var d=pr[3];ds.push(d);if(d<50)near++;if(d<best)best=d;}
   ds.sort(function(a,b){return a-b;});var med=n?ds[n>>1]:0;
   var rows=[['Submissions',fmtN(n)],['Rounds',fmtN(Object.keys(rs).length)],['Players',fmtN(Object.keys(pp).length)],
@@ -447,10 +457,14 @@ sc.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)r
   syncAll();apply();});
 
 // popovers (shared open/close)
-function wirePop(btn,pop){btn.addEventListener('click',function(){var h=pop.hidden;closeAllPops();pop.hidden=!h;btn.setAttribute('aria-expanded',String(h));});}
+function wirePop(btn,pop,onOpen){btn.addEventListener('click',function(){var h=pop.hidden;closeAllPops();pop.hidden=!h;btn.setAttribute('aria-expanded',String(h));if(!pop.hidden&&onOpen)onOpen();});}
+// Keep a popover fully within the viewport no matter where its button wraps to.
+function clampPop(pop){if(!pop||pop.hidden)return;pop.style.marginLeft='0px';var r=pop.getBoundingClientRect(),vw=document.documentElement.clientWidth,pad=10,m=0;
+  if(r.right>vw-pad)m=(vw-pad)-r.right;if(r.left+m<pad)m=pad-r.left;pop.style.marginLeft=m+'px';}
 function closeAllPops(){['roundsPop','layersPop'].forEach(function(id){var p=document.getElementById(id);if(p){p.hidden=true;}});document.getElementById('roundsBtn').setAttribute('aria-expanded','false');document.getElementById('layersBtn').setAttribute('aria-expanded','false');}
-wirePop(document.getElementById('roundsBtn'),document.getElementById('roundsPop'));
-wirePop(document.getElementById('layersBtn'),document.getElementById('layersPop'));
+wirePop(document.getElementById('roundsBtn'),document.getElementById('roundsPop'),function(){clampPop(document.getElementById('roundsPop'));});
+wirePop(document.getElementById('layersBtn'),document.getElementById('layersPop'),function(){clampPop(document.getElementById('layersPop'));});
+addEventListener('resize',function(){clampPop(document.getElementById('roundsPop'));clampPop(document.getElementById('layersPop'));});
 document.addEventListener('mousedown',function(e){if(!e.target.closest('.grp'))closeAllPops();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeAllPops();});
 
@@ -463,9 +477,18 @@ function roundsText(){if(roundMode==='list')return listRounds.length?(listRounds
 function syncRounds(){var rangeMode=roundMode==='range';
   if(rangeMode){rmin.value=rMin;rmax.value=rMax;rfrom.value=rMin;rto.value=rMax;rrfill.style.left=((rMin-1)/(RMAX-1)*100)+'%';rrfill.style.width=((rMax-rMin)/(RMAX-1)*100)+'%';rmin.style.zIndex=(rMin>RMAX-12)?5:3;}
   roundsLbl.textContent=roundsText();
-  [].forEach.call(document.querySelectorAll('#rpresets .pill'),function(x){var n=x.dataset.n;var on=rangeMode&&((n==='all')?(rMin===1&&rMax===RMAX):(rMin===RMAX-(+n)+1&&rMax===RMAX));x.setAttribute('aria-pressed',on);});}
+  [].forEach.call(document.querySelectorAll('#rpresets .pill'),function(x){var n=x.dataset.n,on;
+    if(n==='live')on=(roundMode==='list'&&listRounds.length===1&&listRounds[0]===LIVE.round);
+    else on=rangeMode&&((n==='all')?(rMin===1&&rMax===RMAX):(rMin===RMAX-(+n)+1&&rMax===RMAX));
+    x.setAttribute('aria-pressed',on);});}
 var afd;function setRange(lo,hi){roundMode='range';listRounds=[];rspec.value='';lo=Math.max(1,Math.min(RMAX,lo|0));hi=Math.max(1,Math.min(RMAX,hi|0));rMin=Math.min(lo,hi);rMax=Math.max(lo,hi);syncRounds();clearTimeout(afd);afd=setTimeout(apply,60);}
-document.getElementById('rpresets').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var n=b.dataset.n;if(n==='all')setRange(1,RMAX);else setRange(RMAX-(+n)+1,RMAX);});
+// Current round only: show just the live round's pins (no finalized points exist for it).
+function setLiveOnly(){if(LIVE.round==null)return;roundMode='list';listRounds=[LIVE.round];rspec.value='';
+  if(LIVE.season!=null){seasonOn[LIVE.season]=true;var sb=sc.querySelector('button[data-s="'+LIVE.season+'"]');if(sb)sb.setAttribute('aria-pressed','true');syncAll();}
+  showLive=true;var lc=document.getElementById('livechk');if(lc)lc.checked=true;setLiveVis();
+  syncRounds();clearTimeout(afd);afd=setTimeout(apply,60);}
+document.getElementById('rpresets').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var n=b.dataset.n;if(n==='live')setLiveOnly();else if(n==='all')setRange(1,RMAX);else setRange(RMAX-(+n)+1,RMAX);});
+if(LIVE.round==null){var _lrp=document.getElementById('liveRoundPill');if(_lrp)_lrp.hidden=true;}
 rmin.addEventListener('input',function(){setRange(+rmin.value,+rmax.value);});rmax.addEventListener('input',function(){setRange(+rmin.value,+rmax.value);});
 rfrom.addEventListener('change',function(){setRange(+rfrom.value,+rto.value);});rto.addEventListener('change',function(){setRange(+rfrom.value,+rto.value);});
 var rsd;rspec.addEventListener('input',function(){var arr=parseSpec(rspec.value);if(rspec.value.trim()&&arr.length){roundMode='list';listRounds=arr;}else{roundMode='range';listRounds=[];}syncRounds();clearTimeout(rsd);rsd=setTimeout(apply,220);});
