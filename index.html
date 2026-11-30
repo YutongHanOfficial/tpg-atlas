@@ -238,6 +238,7 @@ var lowName=players.map(function(n){return n.toLowerCase();});
 var pcount=new Int32Array(players.length);for(var i=0;i<N;i++)pcount[P[i][5]]++;
 var playersByCount=Array.from({length:players.length},function(_,k){return k;}).sort(function(a,b){return pcount[b]-pcount[a];});
 var truthByRound={};D.truth.forEach(function(t){truthByRound[t[2]]=[t[0],t[1]];});
+var countryByRound={};for(var ci0=0;ci0<N;ci0++){var pr0=P[ci0];if(countryByRound[pr0[4]]===undefined)countryByRound[pr0[4]]=pr0[6];}
 var EMPTY={type:'FeatureCollection',features:[]};
 function fc(v){return ''+v;}
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
@@ -324,12 +325,10 @@ function updateStats(act){var n=act.length,rs={},pp={},near=0,best=1e9,ds=[];
   var rows=[['Submissions',fmtN(n)],['Rounds',fmtN(Object.keys(rs).length)],['Players',fmtN(Object.keys(pp).length)],
     ['Median miss',n?fmtD(med):'—']];
   document.getElementById('stats').innerHTML=rows.map(function(s){return '<div class="stat"><div class="n">'+s[1]+'</div><div class="k">'+s[0]+'</div></div>';}).join('');}
-var LINECAP=6000;
 function unwrap(lon1,lon2){if(Math.abs(lon2-lon1)>180)lon2+=lon1>lon2?360:-360;return lon2;}
 function updateLines(act){var src=map.getSource('lines'),hint=document.getElementById('lineHint');if(!src)return;
-  var over=act.length>LINECAP;
-  if(hint){hint.hidden=!showLines;hint.textContent=over?('Filter to under '+fmtN(LINECAP)+' guesses to draw lines ('+fmtN(act.length)+' now).'):('Dashed line from each of '+fmtN(act.length)+' guesses to its answer.');}
-  if(!showLines||over){src.setData(EMPTY);return;}
+  if(hint){hint.hidden=!showLines;hint.textContent='Dashed line from each of '+fmtN(act.length)+' guesses to its answer.';}
+  if(!showLines){src.setData(EMPTY);return;}
   var fx=[];for(var i=0;i<act.length;i++){var pr=act[i],ans=truthByRound[pr[4]];if(!ans)continue;
     fx.push({type:'Feature',properties:{d:pr[3]},geometry:{type:'LineString',coordinates:[[pr[1],pr[0]],[unwrap(pr[1],ans[1]),ans[0]]]}});}
   src.setData({type:'FeatureCollection',features:fx});}
@@ -404,6 +403,11 @@ function finalTipHTML(ft){var pr=ft.properties,rn=pr.r,nR=roundN[rn]||0,g=ft.geo
     '<div class="row">Guess <b>'+fc(pr.la)+', '+fc(pr.lo)+'</b></div>'+
     '<div class="row">Answer <b>'+esc(countries[pr.c])+'</b>'+(ans?' &middot; <b>'+fc(ans[0])+', '+fc(ans[1])+'</b>':'')+'</div>'+
     '<div class="row mi">'+fmtD(pr.d)+' off'+(pr.k?' &middot; #'+pr.k+(nR?' of '+nR:''):'')+'</div>';}
+function answerTipHTML(ft){var pr=ft.properties,rn=pr.r,nR=roundN[rn]||0,a=truthByRound[rn],ci=countryByRound[rn];
+  return '<div class="nm"><b>'+(ci!=null?esc(countries[ci]):'Answer')+'</b></div>'+
+    '<div class="row">Round <b>'+rn+'</b> &middot; Season '+pr.s+' &middot; <span class="live">answer</span></div>'+
+    (a?'<div class="row">Location <b>'+fc(a[0])+', '+fc(a[1])+'</b></div>':'')+
+    '<div class="row mi">'+fmtN(nR)+' guess'+(nR===1?'':'es')+' landed this round</div>';}
 function liveTipHTML(ft){var pr=ft.properties,g=ft.geometry.coordinates,ans=(LIVE.lat!=null)?[LIVE.lat,LIVE.lon]:null;
   return '<div class="nm"><b>'+esc(pr.pl)+'</b></div>'+
     '<div class="row">Round <b>'+LIVE.round+'</b> &middot; <span class="live">live</span></div>'+
@@ -418,7 +422,7 @@ function answerFor(ft){if(!ft||!ft.layer)return null;if(ft.layer.id==='pts')retu
 function setLine(ft){var hs=map.getSource('hoverline'),ha=map.getSource('hoveranswer');var ans=answerFor(ft),g=ft?ft.geometry.coordinates:null;
   if(ans){if(hs)hs.setData({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[g[0],g[1]],[unwrap(g[0],ans[1]),ans[0]]]}});if(ha)ha.setData({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[unwrap(g[0],ans[1]),ans[0]]}});}
   else{if(hs)hs.setData(EMPTY);if(ha)ha.setData(EMPTY);}}
-function showSingle(ft){tip.classList.remove('stack','pin');if(lastFeat!==ft){lastFeat=ft;tip.innerHTML=ft.layer.id==='live-pts'?liveTipHTML(ft):finalTipHTML(ft);}setLine(ft);}
+function showSingle(ft){tip.classList.remove('stack','pin');if(lastFeat!==ft){lastFeat=ft;tip.innerHTML=ft.layer.id==='live-pts'?liveTipHTML(ft):(ft.layer.id==='answers'?answerTipHTML(ft):finalTipHTML(ft));}setLine(ft);}
 function showStack(fs){lastFeat=null;tip.classList.add('stack','pin');tip.innerHTML=stackTipHTML(fs);setLine(null);}
 function placeTip(px,py){tip.hidden=false;var r=document.getElementById('map').getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,x=px,y=py-14,below=false;
   if(y-h<6){y=py+18;below=true;} x=Math.max(w/2+6,Math.min(r.width-w/2-6,x));
@@ -429,12 +433,12 @@ function guessLayers(){var a=[];if(view==='points'&&map.getLayer('pts'))a.push('
 function bindHover(){if(boundHover)return;boundHover=true;
   var hov=function(e){if(view!=='points'||pinned||!e.features.length)return;showSingle(e.features[0]);placeTip(e.point.x,e.point.y);};
   var enter=function(){map.getCanvas().style.cursor='pointer';},leave=function(){map.getCanvas().style.cursor='';if(!pinned)clearHover();};
-  map.on('mousemove','pts',hov);map.on('mousemove','live-pts',hov);
-  map.on('mouseenter','pts',enter);map.on('mouseenter','live-pts',enter);
-  map.on('mouseleave','pts',leave);map.on('mouseleave','live-pts',leave);
-  map.on('click',function(e){if(view!=='points')return;var ls=guessLayers();if(!ls.length){if(pinned){pinned=false;clearHover();}return;}
-    var fs=map.queryRenderedFeatures(e.point,{layers:ls});
-    if(fs.length){pinned=true;if(fs.length===1)showSingle(fs[0]);else showStack(fs);placeTip(e.point.x,e.point.y);}else if(pinned){pinned=false;clearHover();}});}
+  ['pts','live-pts','answers'].forEach(function(id){map.on('mousemove',id,hov);map.on('mouseenter',id,enter);map.on('mouseleave',id,leave);});
+  map.on('click',function(e){if(view!=='points')return;var ls=guessLayers();
+    var fs=ls.length?map.queryRenderedFeatures(e.point,{layers:ls}):[];
+    if(fs.length){pinned=true;if(fs.length===1)showSingle(fs[0]);else showStack(fs);placeTip(e.point.x,e.point.y);return;}
+    if(showAns&&map.getLayer('answers')){var as=map.queryRenderedFeatures(e.point,{layers:['answers']});if(as.length){pinned=true;showSingle(as[0]);placeTip(e.point.x,e.point.y);return;}}
+    if(pinned){pinned=false;clearHover();}});}
 
 // ---- controls ----
 var seg=document.getElementById('view');
