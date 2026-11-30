@@ -150,7 +150,6 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
     <div class="topbar gut">
       <div class="brand">
         <h1>Travel Pics Atlas</h1>
-        <p>World&nbsp;TPG <span class="dot">&middot;</span> 46,667 guesses <span class="dot">&middot;</span> rounds 1&ndash;340</p>
       </div>
       <nav class="nav" aria-label="Pages"><a class="on" href="index.html" aria-current="page">Map</a><a href="leaderboard.html">Leaderboard</a></nav>
     </div>
@@ -301,8 +300,8 @@ function collectActive(pset){var ps=pset?new Set(pset):null,lset=roundMode==='li
 function updateStats(act){var n=act.length,rs={},pp={},near=0,best=1e9,ds=[];
   for(var k=0;k<n;k++){var pr=act[k];rs[pr[4]]=1;pp[pr[5]]=1;var d=pr[3];ds.push(d);if(d<50)near++;if(d<best)best=d;}
   ds.sort(function(a,b){return a-b;});var med=n?ds[n>>1]:0;
-  var rows=[['Guesses',fmtN(n)],['Rounds',fmtN(Object.keys(rs).length)],['Players',fmtN(Object.keys(pp).length)],
-    ['Median miss',n?fmtD(med):'—'],['Within '+Math.round(conv(50))+' '+unit,n?(100*near/n).toFixed(1)+'%':'—'],['Closest',n?fmtD(best):'—']];
+  var rows=[['Submissions',fmtN(n)],['Rounds',fmtN(Object.keys(rs).length)],['Players',fmtN(Object.keys(pp).length)],
+    ['Median miss',n?fmtD(med):'—']];
   document.getElementById('stats').innerHTML=rows.map(function(s){return '<div class="stat"><div class="n">'+s[1]+'</div><div class="k">'+s[0]+'</div></div>';}).join('');}
 var LINECAP=6000;
 function unwrap(lon1,lon2){if(Math.abs(lon2-lon1)>180)lon2+=lon1>lon2?360:-360;return lon2;}
