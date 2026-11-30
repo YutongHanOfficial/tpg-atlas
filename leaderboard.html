@@ -93,7 +93,7 @@ td.b{color:color-mix(in srgb,var(--bad) 70%,var(--ink))}
       <div class="brand">
         <h1>Travel Pics Leaderboard</h1>
       </div>
-      <nav class="nav" aria-label="Pages"><a href="index.html">Map</a><a class="on" href="leaderboard.html" aria-current="page">Leaderboard</a></nav>
+      <nav class="nav" aria-label="Pages"><a href="./">Map</a><a class="on" href="leaderboard" aria-current="page">Leaderboard</a></nav>
     </div>
     <div class="ctrls gut">
       <div class="seg" id="view" role="group" aria-label="View"><button data-v="players" aria-pressed="true">Players</button><button data-v="rounds" aria-pressed="false">By round</button></div>
@@ -138,7 +138,7 @@ function fmtD(km){return fmtN(conv(km))+' '+unit;}
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 function fco(a,b){return a.toFixed(3)+', '+b.toFixed(3);}
 function dcls(km){return km<300?'g':km<3500?'m':'b';}
-function toMap(params){location.href='index.html?'+params;}
+function toMap(params){location.href='./?'+params;}
 
 // col: key, title, left?, distance-colored?, default sort dir
 var PCOLS=[{k:'rank',t:'#'},{k:'name',t:'Player',l:1,dir:1},{k:'n',t:'Rounds',dir:-1},{k:'avg',t:'Avg miss',d:1,dir:1},
@@ -170,7 +170,7 @@ function renderRound(){
   document.getElementById('tbl').className='';
   var el=document.getElementById('rinfo');
   if(info){var cty=info.c?countries[info.c]:'Water / open sea';
-    el.innerHTML='Season '+info.season+' <span class="dot" style="color:var(--accent)">&middot;</span> <span class="cty">'+esc(cty)+'</span> <span class="dot" style="color:var(--accent)">&middot;</span> <b>'+fco(info.lat,info.lon)+'</b> <span class="dot" style="color:var(--accent)">&middot;</span> '+list.length+' players <span class="dot" style="color:var(--accent)">&middot;</span> <a href="index.html?round='+rn+'">show on map &#8599;</a>';}
+    el.innerHTML='Season '+info.season+' <span class="dot" style="color:var(--accent)">&middot;</span> <span class="cty">'+esc(cty)+'</span> <span class="dot" style="color:var(--accent)">&middot;</span> <b>'+fco(info.lat,info.lon)+'</b> <span class="dot" style="color:var(--accent)">&middot;</span> '+list.length+' players <span class="dot" style="color:var(--accent)">&middot;</span> <a href="./?round='+rn+'">show on map &#8599;</a>';}
   else el.textContent='';
   document.getElementById('thead').innerHTML='<tr><th class="rk">#</th><th class="l">Player</th><th>Miss</th></tr>';
   var body=list.map(function(r,i){return '<tr class="clk" data-pl="'+esc(players[r[5]])+'"><td class="rk">'+(i+1)+'</td><td class="l nm">'+esc(players[r[5]])+'<span class="arrow">map ↗</span></td><td class="'+dcls(r[3])+'">'+fmtD(r[3])+'</td></tr>';}).join('');
