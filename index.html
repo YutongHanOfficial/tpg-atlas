@@ -105,7 +105,14 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .tip .mi{color:var(--accent-ink);font-weight:700;margin-top:2px}
 .tip .live{color:#19e5ff;font-weight:700}
 .tip .pend{color:var(--mid);font-weight:600}
-.tip .stkhead{font-weight:700;margin-bottom:5px;font-family:var(--disp)}
+.tip.pin{pointer-events:auto}
+.tip.stack{max-width:264px;display:flex;flex-direction:column}
+.tip .stkhead{font-weight:700;margin-bottom:6px;font-family:var(--disp);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tip .stkx{flex:0 0 auto;border:0;background:none;color:var(--faint);cursor:pointer;font-size:16px;line-height:1;padding:0 3px;border-radius:5px}
+.tip .stkx:hover{color:var(--ink)}
+.tip .stklist{overflow-y:auto;max-height:min(290px,42vh);margin:0 -4px;padding:0 5px 2px 4px;overscroll-behavior:contain}
+.tip .stklist::-webkit-scrollbar{width:8px}
+.tip .stklist::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
 .tip .stkrow{color:var(--muted);line-height:1.6;font-size:12.5px}
 .tip .stkrow b{color:var(--ink);font-weight:600}
 .livebanner{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:3;border-radius:999px;padding:7px 15px;font-size:12.5px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:8px;white-space:nowrap}
@@ -229,7 +236,7 @@ var pcount=new Int32Array(players.length);for(var i=0;i<N;i++)pcount[P[i][5]]++;
 var playersByCount=Array.from({length:players.length},function(_,k){return k;}).sort(function(a,b){return pcount[b]-pcount[a];});
 var truthByRound={};D.truth.forEach(function(t){truthByRound[t[2]]=[t[0],t[1]];});
 var EMPTY={type:'FeatureCollection',features:[]};
-function fc(v){return (+v).toFixed(4);}
+function fc(v){return v;}
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 
 // ---- accuracy ramp (shared: points, lines, legend) ----
@@ -380,20 +387,21 @@ function liveTipHTML(ft){var pr=ft.properties,g=ft.geometry.coordinates,ans=(LIV
     '<div class="row">Guess <b>'+fc(g[1])+', '+fc(g[0])+'</b></div>'+
     '<div class="row">Target <b>'+esc(LIVE.country||'?')+'</b>'+(ans?' &middot; <b>'+fc(ans[0])+', '+fc(ans[1])+'</b>':'')+'</div>'+
     '<div class="row mi">'+fmtD(pr.d)+' off'+(pr.k?' &middot; ~#'+pr.k:'')+' &middot; '+(pr.pending==1?'<span class="pend">pending</span>':'<span class="live">verified</span>')+'</div>';}
-function stackTipHTML(fs){var rows=fs.slice(0,8).map(function(f){
+function stackTipHTML(fs){var rows=fs.map(function(f){
     if(f.layer.id==='live-pts'){var pr=f.properties;return '<div class="stkrow"><b>'+esc(pr.pl)+'</b> &middot; '+fmtD(pr.d)+' &middot; <span class="'+(pr.pending==1?'pend':'live')+'">'+(pr.pending==1?'pending':'verified')+'</span></div>';}
     var p=f.properties;return '<div class="stkrow"><b>'+esc(players[p.p])+'</b> &middot; '+fmtD(p.d)+(p.k?' &middot; #'+p.k:'')+'</div>';}).join('');
-  return '<div class="stkhead">'+fs.length+' guesses here</div>'+rows+(fs.length>8?'<div class="stkrow" style="color:var(--faint)">+'+(fs.length-8)+' more</div>':'');}
+  return '<div class="stkhead">'+fs.length+' guesses here<button class="stkx" aria-label="Close">&times;</button></div><div class="stklist">'+rows+'</div>';}
 function answerFor(ft){if(!ft||!ft.layer)return null;if(ft.layer.id==='pts')return truthByRound[ft.properties.r];if(ft.layer.id==='live-pts')return LIVE.lat!=null?[LIVE.lat,LIVE.lon]:null;return null;}
 function setLine(ft){var hs=map.getSource('hoverline'),ha=map.getSource('hoveranswer');var ans=answerFor(ft),g=ft?ft.geometry.coordinates:null;
   if(ans){if(hs)hs.setData({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[g[0],g[1]],[unwrap(g[0],ans[1]),ans[0]]]}});if(ha)ha.setData({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[unwrap(g[0],ans[1]),ans[0]]}});}
   else{if(hs)hs.setData(EMPTY);if(ha)ha.setData(EMPTY);}}
-function showSingle(ft){if(lastFeat!==ft){lastFeat=ft;tip.innerHTML=ft.layer.id==='live-pts'?liveTipHTML(ft):finalTipHTML(ft);}setLine(ft);}
-function showStack(fs){lastFeat=null;tip.innerHTML=stackTipHTML(fs);setLine(null);}
+function showSingle(ft){tip.classList.remove('stack','pin');if(lastFeat!==ft){lastFeat=ft;tip.innerHTML=ft.layer.id==='live-pts'?liveTipHTML(ft):finalTipHTML(ft);}setLine(ft);}
+function showStack(fs){lastFeat=null;tip.classList.add('stack','pin');tip.innerHTML=stackTipHTML(fs);setLine(null);}
 function placeTip(px,py){tip.hidden=false;var r=document.getElementById('map').getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,x=px,y=py-14,below=false;
   if(y-h<6){y=py+18;below=true;} x=Math.max(w/2+6,Math.min(r.width-w/2-6,x));
   tip.style.left=x+'px';tip.style.top=y+'px';tip.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)';tip.classList.add('show');}
-function clearHover(){tip.classList.remove('show');tip.hidden=true;lastFeat=null;setLine(null);}
+function clearHover(){tip.classList.remove('show','stack','pin');tip.hidden=true;lastFeat=null;setLine(null);}
+tip.addEventListener('click',function(e){if(e.target.closest('.stkx')){pinned=false;clearHover();}});
 function guessLayers(){var a=[];if(view==='points'&&map.getLayer('pts'))a.push('pts');if(view==='points'&&showLive&&map.getLayer('live-pts'))a.push('live-pts');return a;}
 function bindHover(){if(boundHover)return;boundHover=true;
   var hov=function(e){if(view!=='points'||pinned||!e.features.length)return;showSingle(e.features[0]);placeTip(e.point.x,e.point.y);};
