@@ -134,7 +134,7 @@ var nums=Object.keys(byRound).map(Number).sort(function(a,b){return a-b;}),MAXR=
 var unit='mi',view='players',sortKey='wins',sortDir=-1,query='',minR=10,curRound=MAXR;
 function conv(km){return unit==='mi'?km*MI:km;}
 function fmtN(n){return Math.round(n).toLocaleString('en-US');}
-function fmtD(km){return fmtN(conv(km))+' '+unit;}
+function fmtD(km){var v=conv(km);return v.toLocaleString('en-US',v<1000?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0})+' '+unit;}
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 function fco(a,b){return a.toFixed(3)+', '+b.toFixed(3);}
 function dcls(km){return km<300?'g':km<3500?'m':'b';}

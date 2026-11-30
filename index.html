@@ -113,7 +113,6 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .legend .bar{height:10px;border-radius:5px}
 .legend .ax{position:relative;height:1.35em;margin-top:5px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .legend .ax span{position:absolute;top:0;white-space:nowrap}
-.hint{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:16px;z-index:2;font-size:11px;color:var(--muted);border-radius:var(--r1);padding:6px 10px;pointer-events:none}
 .tip{position:absolute;pointer-events:none;z-index:9;border-radius:var(--r2);padding:9px 11px;max-width:230px;opacity:0;transition:opacity .09s ease;will-change:transform}
 .tip.show{opacity:1}
 .tip .nm{font-weight:700;margin-bottom:4px;font-family:var(--disp)}
@@ -249,7 +248,6 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
       <div class="bar" id="legBar"></div>
       <div class="ax" id="legAx"></div>
     </div>
-    <div class="hint glass">scroll / pinch to zoom</div>
     <div class="tip glass" id="tip" hidden></div>
     <div class="card glass" id="empty" hidden><p>No guesses match these filters.</p><button class="btn" id="clearf">Clear filters</button></div>
     <div class="overlay" id="loading"><div class="spin"></div><div>Loading 46,667 guesses&hellip;</div></div>
@@ -303,7 +301,7 @@ var curBase='dark',seasonOn={},selPlayers=[],rMin=1,rMax=RMAX,roundMode='range',
 D.meta.seasons.forEach(function(s){seasonOn[s]=true;});
 function conv(km){return unit==='mi'?km*MI:km;}
 function fmtN(n){return Math.round(n).toLocaleString('en-US');}
-function fmtD(km){return fmtN(conv(km))+' '+unit;}
+function fmtD(km){var v=conv(km);return v.toLocaleString('en-US',v<1000?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0})+' '+unit;}
 
 // ---- read shared config / deep link from the URL (before the map is built) ----
 var initCenter=null,initZoom=null;
@@ -548,8 +546,13 @@ sc.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)r
 // popovers (shared open/close)
 function wirePop(btn,pop,onOpen){btn.addEventListener('click',function(){var h=pop.hidden;closeAllPops();pop.hidden=!h;btn.setAttribute('aria-expanded',String(h));if(!pop.hidden&&onOpen)onOpen();});}
 // Keep a popover fully within the viewport no matter where its button wraps to.
-function clampPop(pop){if(!pop||pop.hidden)return;pop.style.marginLeft='0px';var r=pop.getBoundingClientRect(),vw=document.documentElement.clientWidth,pad=10,m=0;
-  if(r.right>vw-pad)m=(vw-pad)-r.right;if(r.left+m<pad)m=pad-r.left;pop.style.marginLeft=m+'px';}
+function clampPop(pop){if(!pop||pop.hidden)return;
+  pop.style.left='';pop.style.right='';pop.style.marginLeft='0px';
+  var parent=pop.offsetParent||document.body,pr=parent.getBoundingClientRect();
+  var width=pop.offsetWidth,natLeft=pr.left+pop.offsetLeft,vw=document.documentElement.clientWidth,pad=10,left=natLeft;
+  if(left+width>vw-pad)left=vw-pad-width;
+  if(left<pad)left=pad;
+  pop.style.right='auto';pop.style.left=(left-pr.left)+'px';}
 function closeAllPops(){['roundsPop','layersPop','resetPop'].forEach(function(id){var p=document.getElementById(id);if(p)p.hidden=true;});['roundsBtn','layersBtn','resetFiltersBtn'].forEach(function(id){var b=document.getElementById(id);if(b)b.setAttribute('aria-expanded','false');});}
 wirePop(document.getElementById('roundsBtn'),document.getElementById('roundsPop'),function(){clampPop(document.getElementById('roundsPop'));});
 wirePop(document.getElementById('layersBtn'),document.getElementById('layersPop'),function(){clampPop(document.getElementById('layersPop'));});
