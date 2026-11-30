@@ -285,12 +285,23 @@ function playerSet(){if(exactPlayer!=null)return [exactPlayer];if(query){var l=[
 function roundExpr(){return roundMode==='list'?['in',['get','r'],['literal',listRounds.length?listRounds:[-1]]]:['all',['>=',['get','r'],rMin],['<=',['get','r'],rMax]];}
 function seasonExpr(){return ['in',['get','s'],['literal',D.meta.seasons.filter(function(s){return seasonOn[s];})]];}
 function buildFilter(pset){var f=['all',seasonExpr(),roundExpr()];if(pset)f.push(['in',['get','p'],['literal',pset]]);return f;}
+// The live overlay represents the current round (LIVE.round). Show it only when the
+// active round/season filter would include that round — not on narrowed old-round views.
+function liveInFilter(){
+  if(LIVE.round==null)return false;
+  if(LIVE.season!=null&&seasonOn[LIVE.season]===false)return false;
+  return roundMode==='list'?(listRounds.indexOf(LIVE.round)>=0):(rMax>=RMAX);
+}
+function liveVisible(){return view==='points'&&showLive&&liveInFilter();}
+function setLiveVis(){if(map.getLayer('live-pts'))map.setLayoutProperty('live-pts','visibility',liveVisible()?'visible':'none');}
 
 function apply(){
   var pset=playerSet(),f=buildFilter(pset);
   if(map.getLayer('pts'))map.setFilter('pts',f);
   if(map.getLayer('heat'))map.setFilter('heat',f);
   if(map.getLayer('answers'))map.setFilter('answers',['all',seasonExpr(),roundExpr()]);
+  if(map.getLayer('live-pts'))map.setFilter('live-pts',pset?['in',['get','pl'],['literal',pset.map(function(i){return players[i];})]]:null);
+  setLiveVis();updateLiveBanner();
   lastActive=collectActive(pset);
   updateStats(lastActive);updateLines(lastActive);
   document.getElementById('empty').hidden=lastActive.length>0;
@@ -362,8 +373,11 @@ function addDataLayers(){
   bindHover();applyMapLabels();apply();updateLegend();updateLiveBanner();
 }
 function updateLiveBanner(){var el=document.getElementById('livebanner');if(!el)return;
-  if(!LIVE.round||!liveFC.features.length||view!=='points'||!showLive){el.hidden=true;return;}
-  el.hidden=false;var n=liveFC.features.length,np=LIVE.nPending||0;
+  if(!LIVE.round||!liveFC.features.length||view!=='points'||!showLive||!liveInFilter()){el.hidden=true;return;}
+  var pset=playerSet(),names=pset?pset.map(function(i){return players[i];}):null;
+  var vis=names?liveFC.features.filter(function(f){return names.indexOf(f.properties.pl)>=0;}):liveFC.features;
+  var n=vis.length;if(!n){el.hidden=true;return;}
+  el.hidden=false;var np=vis.filter(function(f){return f.properties.pending==1;}).length;
   el.innerHTML='<span class="pulse"></span>Round <b>'+LIVE.round+'</b>'+(LIVE.country?' <span class="dot">&middot;</span> '+esc(LIVE.country):'')+' live <span class="dot">&middot;</span> '+n+' guess'+(n===1?'':'es')+(np?(' <span class="dot">&middot;</span> '+(np===n?'all pending':np+' pending')):'');}
 map.on('load',function(){addDataLayers();map.once('idle',hideLoading);setTimeout(hideLoading,6000);});
 function hideLoading(){document.getElementById('loading').classList.add('hide');}
@@ -401,7 +415,7 @@ function placeTip(px,py){tip.hidden=false;var r=document.getElementById('map').g
   tip.style.left=x+'px';tip.style.top=y+'px';tip.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)';tip.classList.add('show');}
 function clearHover(){tip.classList.remove('show','stack','pin');tip.hidden=true;lastFeat=null;setLine(null);}
 tip.addEventListener('click',function(e){if(e.target.closest('.stkx')){pinned=false;clearHover();}});
-function guessLayers(){var a=[];if(view==='points'&&map.getLayer('pts'))a.push('pts');if(view==='points'&&showLive&&map.getLayer('live-pts'))a.push('live-pts');return a;}
+function guessLayers(){var a=[];if(view==='points'&&map.getLayer('pts'))a.push('pts');if(map.getLayer('live-pts')&&liveVisible())a.push('live-pts');return a;}
 function bindHover(){if(boundHover)return;boundHover=true;
   var hov=function(e){if(view!=='points'||pinned||!e.features.length)return;showSingle(e.features[0]);placeTip(e.point.x,e.point.y);};
   var enter=function(){map.getCanvas().style.cursor='pointer';},leave=function(){map.getCanvas().style.cursor='';if(!pinned)clearHover();};
@@ -416,7 +430,7 @@ function bindHover(){if(boundHover)return;boundHover=true;
 var seg=document.getElementById('view');
 seg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;view=b.dataset.v;[].forEach.call(seg.children,function(x){x.setAttribute('aria-pressed',x===b);});
   map.setLayoutProperty('pts','visibility',view==='points'?'visible':'none');map.setLayoutProperty('heat','visibility',view==='density'?'visible':'none');
-  if(map.getLayer('live-pts'))map.setLayoutProperty('live-pts','visibility',(view==='points'&&showLive)?'visible':'none');
+  setLiveVis();
   if(view!=='points'){pinned=false;clearHover();}updateLegend();updateLiveBanner();});
 var bseg=document.getElementById('base');
 bseg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;[].forEach.call(bseg.children,function(x){x.setAttribute('aria-pressed',x===b);});setBase(b.dataset.b);updateLegend();});
@@ -480,7 +494,7 @@ qi.addEventListener('blur',function(){setTimeout(closeList,140);});
 clr.addEventListener('click',function(){pickPlayer(-1);qi.focus();});
 
 // layers popover
-document.getElementById('livechk').addEventListener('change',function(e){showLive=e.target.checked;if(map.getLayer('live-pts'))map.setLayoutProperty('live-pts','visibility',(view==='points'&&showLive)?'visible':'none');updateLiveBanner();});
+document.getElementById('livechk').addEventListener('change',function(e){showLive=e.target.checked;setLiveVis();updateLiveBanner();});
 document.getElementById('lines').addEventListener('change',function(e){showLines=e.target.checked;document.getElementById('lineHint').hidden=!showLines;updateLines(lastActive);});
 document.getElementById('mlabels').addEventListener('change',function(e){mapLabels=e.target.checked;applyMapLabels();});
 document.getElementById('answers').addEventListener('change',function(e){showAns=e.target.checked;if(map.getLayer('answers'))map.setLayoutProperty('answers','visibility',showAns?'visible':'none');});
