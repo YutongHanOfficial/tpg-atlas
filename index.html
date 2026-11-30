@@ -103,6 +103,16 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .tip .row{color:var(--muted);line-height:1.55;font-size:12.5px}
 .tip .row b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .tip .mi{color:var(--accent-ink);font-weight:700;margin-top:2px}
+.tip .live{color:#19e5ff;font-weight:700}
+.tip .pend{color:var(--mid);font-weight:600}
+.tip .stkhead{font-weight:700;margin-bottom:5px;font-family:var(--disp)}
+.tip .stkrow{color:var(--muted);line-height:1.6;font-size:12.5px}
+.tip .stkrow b{color:var(--ink);font-weight:600}
+.livebanner{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:3;border-radius:999px;padding:7px 15px;font-size:12.5px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.livebanner .dot{color:var(--faint)}
+.livebanner b{color:#19e5ff}
+.pulse{width:8px;height:8px;border-radius:50%;background:#19e5ff;flex:0 0 auto;animation:pulse 1.8s var(--ease) infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(25,229,255,.5)}70%{box-shadow:0 0 0 7px rgba(25,229,255,0)}100%{box-shadow:0 0 0 0 rgba(25,229,255,0)}}
 .ctrlnote{position:absolute;right:12px;top:12px;z-index:2}
 .overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);color:var(--muted);font-size:13px;transition:opacity .35s var(--ease)}
 .overlay.hide{opacity:0;pointer-events:none}
@@ -180,6 +190,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
       <div class="grp">
         <button class="btn drop" id="layersBtn" aria-haspopup="true" aria-expanded="false">Layers &#9662;</button>
         <div class="pop" id="layersPop" hidden>
+          <label class="chk"><input type="checkbox" id="livechk" checked> Current round (live)</label>
           <label class="chk"><input type="checkbox" id="lines"> Lines to answer</label>
           <div class="hintrow" id="lineHint" hidden></div>
           <label class="chk"><input type="checkbox" id="mlabels" checked> Place names</label>
@@ -192,6 +203,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   </header>
   <div class="mapwrap">
     <div id="map"></div>
+    <div class="livebanner glass" id="livebanner" hidden></div>
     <div class="legend glass" id="legend">
       <div class="t" id="legT">Accuracy &mdash; distance (mi)</div>
       <div class="bar" id="legBar"></div>
@@ -206,6 +218,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="points.js" charset="utf-8"></script>
+<script src="live.js" charset="utf-8"></script>
 <script>
 (function(){
 "use strict";
@@ -239,6 +252,8 @@ var feats=new Array(N);
 for(i=0;i<N;i++){var p=P[i];feats[i]={type:'Feature',geometry:{type:'Point',coordinates:[p[1],p[0]]},properties:{s:p[2],d:p[3],r:p[4],p:p[5],c:p[6],k:p[7]}};}
 var guessesFC={type:'FeatureCollection',features:feats};
 var answersFC={type:'FeatureCollection',features:D.truth.map(function(t){return {type:'Feature',geometry:{type:'Point',coordinates:[t[1],t[0]]},properties:{r:t[2],s:t[3]}};})};
+var LIVE=window.TPG_LIVE||{round:null,guesses:[]};
+var liveFC={type:'FeatureCollection',features:(LIVE.guesses||[]).map(function(g){return {type:'Feature',geometry:{type:'Point',coordinates:[g[1],g[0]]},properties:{pending:g[2],pl:g[3]}};})};
 
 var STYLES={dark:'https://tiles.openfreemap.org/styles/dark',light:'https://tiles.openfreemap.org/styles/positron',streets:'https://tiles.openfreemap.org/styles/liberty'};
 var curBase='dark';
@@ -248,7 +263,7 @@ map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right')
 map.touchZoomRotate.disableRotation();
 
 // ---- state ----
-var seasonOn={},query='',exactPlayer=null,rMin=1,rMax=RMAX,roundMode='range',listRounds=[],view='points',unit='mi',showAns=false,showLines=false,lastActive=[];
+var seasonOn={},query='',exactPlayer=null,rMin=1,rMax=RMAX,roundMode='range',listRounds=[],view='points',unit='mi',showAns=false,showLines=false,showLive=true,lastActive=[];
 D.meta.seasons.forEach(function(s){seasonOn[s]=true;});
 function conv(km){return unit==='mi'?km*MI:km;}
 function fmtN(n){return Math.round(n).toLocaleString('en-US');}
@@ -311,6 +326,7 @@ function addDataLayers(){
   if(!map.getSource('lines'))map.addSource('lines',{type:'geojson',data:EMPTY});
   if(!map.getSource('hoverline'))map.addSource('hoverline',{type:'geojson',data:EMPTY});
   if(!map.getSource('hoveranswer'))map.addSource('hoveranswer',{type:'geojson',data:EMPTY});
+  if(!map.getSource('live'))map.addSource('live',{type:'geojson',data:liveFC});
   var before=labelBeforeId(),kind=baseKind();
   if(!map.getLayer('heat'))map.addLayer({id:'heat',type:'heatmap',source:'guesses',layout:{visibility:view==='density'?'visible':'none'},paint:{
     'heatmap-weight':0.5,
@@ -328,12 +344,20 @@ function addDataLayers(){
   if(!map.getLayer('answers'))map.addLayer({id:'answers',type:'circle',source:'answers',layout:{visibility:showAns?'visible':'none'},paint:{
     'circle-radius':['interpolate',['linear'],['zoom'],0,2.4,6,4.4,12,7],'circle-color':'#ffffff',
     'circle-stroke-width':1.6,'circle-stroke-color':'#11151f','circle-opacity':.95}},before);
+  if(!map.getLayer('live-pts'))map.addLayer({id:'live-pts',type:'circle',source:'live',layout:{visibility:(view==='points'&&showLive)?'visible':'none'},paint:{
+    'circle-radius':['interpolate',['linear'],['zoom'],0,2.4,6,3.8,10,5.8,14,8.5],
+    'circle-color':['case',['==',['get','pending'],1],'rgba(0,0,0,0)','#19e5ff'],'circle-opacity':0.95,
+    'circle-stroke-width':['case',['==',['get','pending'],1],1.7,1.3],'circle-stroke-color':'#19e5ff'}},before);
   if(!map.getLayer('hoverline-ly'))map.addLayer({id:'hoverline-ly',type:'line',source:'hoverline',layout:{'line-cap':'round'},paint:{
     'line-color':'#19e5ff','line-width':2,'line-opacity':0.95,'line-dasharray':[1.6,1.4]}});
   if(!map.getLayer('hoveranswer-ly'))map.addLayer({id:'hoveranswer-ly',type:'circle',source:'hoveranswer',paint:{
     'circle-radius':6,'circle-color':'#19e5ff','circle-stroke-width':2.5,'circle-stroke-color':'#04121a','circle-opacity':1}});
-  bindHover();applyMapLabels();apply();updateLegend();
+  bindHover();applyMapLabels();apply();updateLegend();updateLiveBanner();
 }
+function updateLiveBanner(){var el=document.getElementById('livebanner');if(!el)return;
+  if(!LIVE.round||!liveFC.features.length||view!=='points'||!showLive){el.hidden=true;return;}
+  el.hidden=false;var n=liveFC.features.length,np=LIVE.nPending||0;
+  el.innerHTML='<span class="pulse"></span>Round <b>'+LIVE.round+'</b> live <span class="dot">&middot;</span> '+n+' guess'+(n===1?'':'es')+(np?(' <span class="dot">&middot;</span> '+(np===n?'all pending':np+' pending')):'');}
 map.on('load',function(){addDataLayers();map.once('idle',hideLoading);setTimeout(hideLoading,6000);});
 function hideLoading(){document.getElementById('loading').classList.add('hide');}
 
@@ -343,31 +367,46 @@ function setBase(key){curBase=key;map.setStyle(STYLES[key]);if(baseIv)clearInter
   baseIv=setInterval(function(){tries++;if(map.isStyleLoaded()){clearInterval(baseIv);baseIv=null;addDataLayers();}else if(tries>80){clearInterval(baseIv);baseIv=null;}},100);}
 
 // ---- tooltip / hover / tap ----
-function setHover(ft){var pr=ft.properties,rn=pr.r,nR=roundN[rn]||0,g=ft.geometry.coordinates,ans=truthByRound[rn];
-  if(lastFeat!==ft){lastFeat=ft;
-    tip.innerHTML='<div class="nm"><b>'+esc(players[pr.p])+'</b></div>'+
-      '<div class="row">Round <b>'+rn+'</b> &middot; Season '+pr.s+'</div>'+
-      '<div class="row">Guess <b>'+fc(g[1])+', '+fc(g[0])+'</b></div>'+
-      '<div class="row">Answer <b>'+esc(countries[pr.c])+'</b>'+(ans?' &middot; <b>'+fc(ans[0])+', '+fc(ans[1])+'</b>':'')+'</div>'+
-      '<div class="row mi">'+fmtD(pr.d)+' off'+(pr.k?' &middot; #'+pr.k+(nR?' of '+nR:''):'')+'</div>';}
-  var hs=map.getSource('hoverline'),ha=map.getSource('hoveranswer');
-  if(ans){if(hs)hs.setData({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[g[0],g[1]],[unwrap(g[0],ans[1]),ans[0]]]}});if(ha)ha.setData({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[unwrap(g[0],ans[1]),ans[0]]}});}}
+function finalTipHTML(ft){var pr=ft.properties,rn=pr.r,nR=roundN[rn]||0,g=ft.geometry.coordinates,ans=truthByRound[rn];
+  return '<div class="nm"><b>'+esc(players[pr.p])+'</b></div>'+
+    '<div class="row">Round <b>'+rn+'</b> &middot; Season '+pr.s+'</div>'+
+    '<div class="row">Guess <b>'+fc(g[1])+', '+fc(g[0])+'</b></div>'+
+    '<div class="row">Answer <b>'+esc(countries[pr.c])+'</b>'+(ans?' &middot; <b>'+fc(ans[0])+', '+fc(ans[1])+'</b>':'')+'</div>'+
+    '<div class="row mi">'+fmtD(pr.d)+' off'+(pr.k?' &middot; #'+pr.k+(nR?' of '+nR:''):'')+'</div>';}
+function liveTipHTML(ft){var pr=ft.properties;
+  return '<div class="nm"><b>'+esc(pr.pl)+'</b></div><div class="row">Round <b>'+LIVE.round+'</b> &middot; <span class="live">live</span></div>'+
+    '<div class="row">'+(pr.pending==1?'<span class="pend">pending &middot; not yet verified</span>':'verified submission')+'</div>';}
+function stackTipHTML(fs){var rows=fs.slice(0,8).map(function(f){
+    if(f.layer.id==='live-pts'){var pr=f.properties;return '<div class="stkrow"><b>'+esc(pr.pl)+'</b> &middot; <span class="'+(pr.pending==1?'pend':'live')+'">'+(pr.pending==1?'pending':'verified')+'</span></div>';}
+    var p=f.properties;return '<div class="stkrow"><b>'+esc(players[p.p])+'</b> &middot; '+fmtD(p.d)+(p.k?' &middot; #'+p.k:'')+'</div>';}).join('');
+  return '<div class="stkhead">'+fs.length+' guesses here</div>'+rows+(fs.length>8?'<div class="stkrow" style="color:var(--faint)">+'+(fs.length-8)+' more</div>':'');}
+function setLine(ft){var hs=map.getSource('hoverline'),ha=map.getSource('hoveranswer');
+  var ans=(ft&&ft.layer&&ft.layer.id==='pts')?truthByRound[ft.properties.r]:null,g=ft?ft.geometry.coordinates:null;
+  if(ans){if(hs)hs.setData({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[g[0],g[1]],[unwrap(g[0],ans[1]),ans[0]]]}});if(ha)ha.setData({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[unwrap(g[0],ans[1]),ans[0]]}});}
+  else{if(hs)hs.setData(EMPTY);if(ha)ha.setData(EMPTY);}}
+function showSingle(ft){if(lastFeat!==ft){lastFeat=ft;tip.innerHTML=ft.layer.id==='live-pts'?liveTipHTML(ft):finalTipHTML(ft);}setLine(ft.layer.id==='pts'?ft:null);}
+function showStack(fs){lastFeat=null;tip.innerHTML=stackTipHTML(fs);setLine(null);}
 function placeTip(px,py){tip.hidden=false;var r=document.getElementById('map').getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,x=px,y=py-14,below=false;
   if(y-h<6){y=py+18;below=true;} x=Math.max(w/2+6,Math.min(r.width-w/2-6,x));
   tip.style.left=x+'px';tip.style.top=y+'px';tip.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)';tip.classList.add('show');}
-function clearHover(){tip.classList.remove('show');tip.hidden=true;lastFeat=null;var hs=map.getSource('hoverline'),ha=map.getSource('hoveranswer');if(hs)hs.setData(EMPTY);if(ha)ha.setData(EMPTY);}
+function clearHover(){tip.classList.remove('show');tip.hidden=true;lastFeat=null;setLine(null);}
+function guessLayers(){var a=[];if(view==='points'&&map.getLayer('pts'))a.push('pts');if(view==='points'&&showLive&&map.getLayer('live-pts'))a.push('live-pts');return a;}
 function bindHover(){if(boundHover)return;boundHover=true;
-  map.on('mousemove','pts',function(e){if(view!=='points'||pinned||!e.features.length)return;setHover(e.features[0]);placeTip(e.point.x,e.point.y);});
-  map.on('mouseenter','pts',function(){map.getCanvas().style.cursor='pointer';});
-  map.on('mouseleave','pts',function(){map.getCanvas().style.cursor='';if(!pinned)clearHover();});
-  map.on('click',function(e){if(view!=='points')return;var fs=map.queryRenderedFeatures(e.point,{layers:['pts']});
-    if(fs.length){pinned=true;setHover(fs[0]);placeTip(e.point.x,e.point.y);}else if(pinned){pinned=false;clearHover();}});}
+  var hov=function(e){if(view!=='points'||pinned||!e.features.length)return;showSingle(e.features[0]);placeTip(e.point.x,e.point.y);};
+  var enter=function(){map.getCanvas().style.cursor='pointer';},leave=function(){map.getCanvas().style.cursor='';if(!pinned)clearHover();};
+  map.on('mousemove','pts',hov);map.on('mousemove','live-pts',hov);
+  map.on('mouseenter','pts',enter);map.on('mouseenter','live-pts',enter);
+  map.on('mouseleave','pts',leave);map.on('mouseleave','live-pts',leave);
+  map.on('click',function(e){if(view!=='points')return;var ls=guessLayers();if(!ls.length){if(pinned){pinned=false;clearHover();}return;}
+    var fs=map.queryRenderedFeatures(e.point,{layers:ls});
+    if(fs.length){pinned=true;if(fs.length===1)showSingle(fs[0]);else showStack(fs);placeTip(e.point.x,e.point.y);}else if(pinned){pinned=false;clearHover();}});}
 
 // ---- controls ----
 var seg=document.getElementById('view');
 seg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;view=b.dataset.v;[].forEach.call(seg.children,function(x){x.setAttribute('aria-pressed',x===b);});
   map.setLayoutProperty('pts','visibility',view==='points'?'visible':'none');map.setLayoutProperty('heat','visibility',view==='density'?'visible':'none');
-  if(view!=='points'){pinned=false;clearHover();}updateLegend();});
+  if(map.getLayer('live-pts'))map.setLayoutProperty('live-pts','visibility',(view==='points'&&showLive)?'visible':'none');
+  if(view!=='points'){pinned=false;clearHover();}updateLegend();updateLiveBanner();});
 var bseg=document.getElementById('base');
 bseg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;[].forEach.call(bseg.children,function(x){x.setAttribute('aria-pressed',x===b);});setBase(b.dataset.b);updateLegend();});
 var useg=document.getElementById('unit');
@@ -430,6 +469,7 @@ qi.addEventListener('blur',function(){setTimeout(closeList,140);});
 clr.addEventListener('click',function(){pickPlayer(-1);qi.focus();});
 
 // layers popover
+document.getElementById('livechk').addEventListener('change',function(e){showLive=e.target.checked;if(map.getLayer('live-pts'))map.setLayoutProperty('live-pts','visibility',(view==='points'&&showLive)?'visible':'none');updateLiveBanner();});
 document.getElementById('lines').addEventListener('change',function(e){showLines=e.target.checked;document.getElementById('lineHint').hidden=!showLines;updateLines(lastActive);});
 document.getElementById('mlabels').addEventListener('change',function(e){mapLabels=e.target.checked;applyMapLabels();});
 document.getElementById('answers').addEventListener('change',function(e){showAns=e.target.checked;if(map.getLayer('answers'))map.setLayoutProperty('answers','visibility',showAns?'visible':'none');});

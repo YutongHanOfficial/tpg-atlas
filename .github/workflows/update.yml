@@ -1,0 +1,37 @@
+name: Update TPG data
+
+# Refreshes the current round (live.js) and rebuilds the finalized dataset
+# (points.js) when a round closes. Runs on a schedule and on demand.
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 minutes (change cadence here)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-tpg-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build data from travelpicsgame.com
+        run: python build_data.py
+      - name: Commit if changed
+        run: |
+          git config user.name "tpg-data-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add points.js live.js
+          if git diff --cached --quiet; then
+            echo "No data changes."
+          else
+            git commit -m "Auto-update: refresh live round / finalized data"
+            git push
+          fi
