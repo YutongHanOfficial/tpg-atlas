@@ -116,7 +116,8 @@ td.b{color:color-mix(in srgb,var(--bad) 70%,var(--ink))}
   <div class="foot gut">Ranks are great-circle distance from each guess to the round's answer. Click a player to see their guesses on the map. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>.</div>
 </div>
 
-<script src="points.js" charset="utf-8"></script>
+<script>document.write('<script src="ver.js?cb='+Date.now()+'" charset="utf-8"><\/script>');</script>
+<script>document.write('<script src="points.js?v='+(window.__pv||'0')+'" charset="utf-8"><\/script>');</script>
 <script>
 (function(){
 "use strict";

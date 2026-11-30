@@ -224,8 +224,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="points.js" charset="utf-8"></script>
-<script src="live.js" charset="utf-8"></script>
+<script>document.write('<script src="ver.js?cb='+Date.now()+'" charset="utf-8"><\/script>');</script>
+<script>document.write('<script src="points.js?v='+(window.__pv||'0')+'" charset="utf-8"><\/script>');document.write('<script src="live.js?v='+(window.__lv||'0')+'" charset="utf-8"><\/script>');</script>
 <script>
 (function(){
 "use strict";

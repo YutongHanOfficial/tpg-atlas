@@ -44,6 +44,19 @@ def dumpjs(var, obj, path):
     with open(path, "w", encoding="utf-8") as f:
         f.write(var + "="); json.dump(obj, f, separators=(",", ":"), ensure_ascii=False); f.write(";")
 
+def write_ver():
+    """Tiny version file (content hashes) for cache-busting the big data scripts.
+    Loaded uncached (ver.js?cb=Date.now()); points.js/live.js then load as ?v=<hash>,
+    so browsers re-fetch them the instant content changes, and cache them otherwise."""
+    import hashlib
+    def h(fn):
+        try: return hashlib.md5(open(os.path.join(HERE, fn), "rb").read()).hexdigest()[:10]
+        except Exception: return "0"
+    pv, lv = h("points.js"), h("live.js")
+    with open(os.path.join(HERE, "ver.js"), "w", encoding="utf-8") as f:
+        f.write('window.__pv="%s";window.__lv="%s";' % (pv, lv))
+    print("ver.js: pv=%s lv=%s" % (pv, lv))
+
 def baked_max():
     p = os.path.join(HERE, "points.js")
     if not os.path.exists(p): return 0
@@ -135,6 +148,7 @@ def main():
     else:
         print("points.js up to date (no newly finalized round)")
     build_live(rounds, players)
+    write_ver()
 
 if __name__ == "__main__":
     main()
