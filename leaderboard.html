@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Travel Pics Leaderboard</title>
+<meta name="description" content="World TPG leaderboard — how close every player was, overall and for every round (1-340).">
+<style>
+:root{
+  --bg:#070b14;--panel:#0e1521;--panel-2:#131c2b;--line:#233247;
+  --ink:#e9eef7;--muted:#9aa8bd;--faint:#6b7a90;
+  --accent:#36d08a;--accent-ink:#8affc0;--chip:#172133;
+  --good:#2ee06a;--mid:#f4d931;--bad:#ef5330;
+  --shadow:0 12px 34px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Inter",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+.app{display:flex;flex-direction:column;height:100%;min-height:0}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{background:var(--panel);border-bottom:1px solid var(--line);z-index:5}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding-block:11px}
+.brand h1{margin:0;font-size:1.16rem;font-weight:800;letter-spacing:-.01em}
+.brand p{margin:2px 0 0;font-size:.77rem;color:var(--muted)}
+.brand .dot{color:var(--accent)}
+nav{display:flex;gap:4px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:3px}
+nav a{color:var(--muted);text-decoration:none;font-size:.82rem;font-weight:650;padding:5px 12px;border-radius:7px}
+nav a.active{background:var(--accent);color:#04120b}
+.ctrls{display:flex;align-items:center;gap:9px 14px;flex-wrap:wrap;padding-block:9px;border-top:1px solid var(--line)}
+.lab{font-size:.63rem;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:650;white-space:nowrap}
+.seg{display:inline-flex;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:.78rem;font-weight:600;padding:5px 12px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#04120b}
+input,.btn{font:inherit;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:8px}
+input{font-size:.8rem;padding:6px 10px}
+input::placeholder{color:var(--faint)}
+#search{width:180px;max-width:46vw}
+.num{width:72px;font-variant-numeric:tabular-nums;text-align:center}
+.btn{font-size:.82rem;font-weight:700;padding:5px 11px;cursor:pointer;min-width:34px}
+.btn:hover{border-color:var(--accent)}
+.rinfo{font-size:.82rem;color:var(--muted)}
+.rinfo b{color:var(--ink)}
+.rinfo .cty{color:var(--accent-ink);font-weight:700}
+main{flex:1 1 auto;min-height:0;overflow:auto}
+.wrap{padding-block:8px}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+thead th{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);text-align:right;padding:9px 12px;font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);font-weight:700;cursor:pointer;white-space:nowrap;z-index:1}
+thead th.l{text-align:left}
+thead th:hover{color:var(--ink)}
+thead th[data-active] .ar{color:var(--accent-ink)}
+.ar{font-size:.7em;opacity:.8}
+tbody td{padding:7px 12px;text-align:right;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody td.l{text-align:left;font-variant-numeric:normal}
+tbody tr:hover{background:var(--panel-2)}
+tbody td.rk{color:var(--faint);width:52px}
+tbody td.nm{font-weight:650;color:var(--ink);max-width:260px;overflow:hidden;text-overflow:ellipsis}
+tbody td.wins{color:var(--accent-ink);font-weight:700}
+.pod1{color:#ffd23b;font-weight:800}.pod2{color:#cdd6e4;font-weight:800}.pod3{color:#e0915a;font-weight:800}
+.miss{font-weight:650}
+.foot{padding:10px 12px;color:var(--faint);font-size:.72rem;border-top:1px solid var(--line)}
+.foot a{color:var(--muted)}
+@media (max-width:640px){.brand h1{font-size:1.04rem}thead th,tbody td{padding:7px 8px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="top gut">
+      <div class="brand">
+        <h1>Travel Pics Leaderboard</h1>
+        <p>World&nbsp;TPG <span class="dot">&middot;</span> rounds 1&ndash;340 <span class="dot">&middot;</span> how close everyone was</p>
+      </div>
+      <nav><a href="index.html">Map</a><a class="active" href="leaderboard.html">Leaderboard</a></nav>
+    </div>
+    <div class="ctrls gut">
+      <div class="seg" id="view" role="group" aria-label="View">
+        <button data-v="players" aria-pressed="true">Players</button>
+        <button data-v="rounds" aria-pressed="false">By round</button>
+      </div>
+      <div class="seg" id="unit" role="group" aria-label="Units">
+        <button data-u="km" aria-pressed="false">km</button>
+        <button data-u="mi" aria-pressed="true">mi</button>
+      </div>
+      <span id="playersCtl" style="display:flex;gap:10px;align-items:center">
+        <input id="search" type="search" placeholder="Find player&hellip;" autocomplete="off" aria-label="Find player">
+        <span class="lab">Min rounds</span><input class="num" id="minr" type="number" min="1" max="340" value="1">
+      </span>
+      <span id="roundsCtl" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="lab">Round</span>
+        <button class="btn" id="rprev" aria-label="Previous round">&#8249;</button>
+        <input class="num" id="rnum" type="number" min="1" max="340" value="340">
+        <button class="btn" id="rnext" aria-label="Next round">&#8250;</button>
+        <span class="rinfo" id="rinfo"></span>
+      </span>
+    </div>
+  </header>
+  <main>
+    <div class="wrap gut"><table id="tbl"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  </main>
+  <div class="foot gut">Ranks computed by great-circle distance from each guess to the round's answer. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>.</div>
+</div>
+
+<script src="points.js" charset="utf-8"></script>
+<script>
+(function(){
+"use strict";
+var D=window.TPG,P=D.pts,players=D.players,countries=D.countries,MI=0.621371;
+var N=P.length;
+// aggregates
+var agg={};
+for(var i=0;i<N;i++){var r=P[i],pi=r[5],d=r[3],rk=r[7];
+  var o=agg[pi]||(agg[pi]={n:0,sum:0,dists:[],best:1e9,wins:0,top10:0,sumrk:0});
+  o.n++;o.sum+=d;o.dists.push(d);if(d<o.best)o.best=d;if(rk===1)o.wins++;if(rk>0&&rk<=10)o.top10++;o.sumrk+=rk;}
+var prows=Object.keys(agg).map(function(k){var o=agg[k];o.dists.sort(function(a,b){return a-b;});
+  return {idx:+k,name:players[+k],n:o.n,avg:o.sum/o.n,med:o.dists[o.n>>1],best:o.best,wins:o.wins,top10:o.top10,avgrk:o.sumrk/o.n};});
+// round info + per-round lists
+var rinfo={};D.truth.forEach(function(t){rinfo[t[2]]={lat:t[0],lon:t[1],season:t[3],c:t[4],water:t[5]};});
+var byRound={};for(i=0;i<N;i++){var rn=P[i][4];(byRound[rn]||(byRound[rn]=[])).push(P[i]);}
+var roundNums=Object.keys(byRound).map(Number).sort(function(a,b){return a-b;});
+var MAXR=roundNums[roundNums.length-1]||340, MINR=roundNums[0]||1;
+
+var unit='mi',view='players',sortKey='wins',sortDir=-1,query='',minR=1,curRound=MAXR;
+function conv(km){return unit==='mi'?km*MI:km;}
+function fmtN(n){return Math.round(n).toLocaleString('en-US');}
+function fmtD(km){return fmtN(conv(km))+' '+unit;}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+function fcoord(a,b){return a.toFixed(3)+', '+b.toFixed(3);}
+
+var PCOLS=[{k:'rank',t:'#',cls:'rk'},{k:'name',t:'Player',l:true},{k:'n',t:'Rounds'},{k:'avg',t:'Avg miss',dist:true},
+  {k:'med',t:'Median',dist:true},{k:'best',t:'Best',dist:true},{k:'wins',t:'Wins'},{k:'top10',t:'Top 10'},{k:'avgrk',t:'Avg rank'}];
+
+function renderPlayers(){
+  var rows=prows.filter(function(p){return p.n>=minR&&(!query||p.name.toLowerCase().indexOf(query)>=0);});
+  rows.sort(function(a,b){var v=(a[sortKey]-b[sortKey])*sortDir;if(sortKey==='name')v=a.name.toLowerCase()<b.name.toLowerCase()?-sortDir:sortDir;return v||(a.avgrk-b.avgrk);});
+  var th='<tr>'+PCOLS.map(function(c){var act=c.k===sortKey?' data-active':'';var ar=c.k===sortKey?'<span class="ar">'+(sortDir<0?'▼':'▲')+'</span>':'';
+    return '<th class="'+(c.l?'l':'')+'" data-k="'+c.k+'"'+act+'>'+c.t+' '+ar+'</th>';}).join('')+'</tr>';
+  document.getElementById('thead').innerHTML=th;
+  var body=rows.map(function(p,i){var pod=i<3?' class="pod'+(i+1)+'"':'';
+    return '<tr><td class="rk"><span'+pod+'>'+(i+1)+'</span></td>'+
+      '<td class="l nm">'+esc(p.name)+'</td>'+
+      '<td>'+fmtN(p.n)+'</td><td class="miss">'+fmtD(p.avg)+'</td><td>'+fmtD(p.med)+'</td><td>'+fmtD(p.best)+'</td>'+
+      '<td class="wins">'+p.wins+'</td><td>'+p.top10+'</td><td>'+p.avgrk.toFixed(1)+'</td></tr>';}).join('');
+  document.getElementById('tbody').innerHTML=body||'<tr><td class="l" colspan="9" style="color:var(--muted);padding:16px">No players match.</td></tr>';
+}
+
+function renderRound(){
+  var rn=curRound, list=(byRound[rn]||[]).slice(), info=rinfo[rn];
+  list.sort(function(a,b){return a[3]-b[3];}); // by distance asc
+  var el=document.getElementById('rinfo');
+  if(info){var cty=info.c?countries[info.c]:'Water / open sea';
+    el.innerHTML='Season '+info.season+' <span class="dot">&middot;</span> <span class="cty">'+esc(cty)+'</span> <span class="dot">&middot;</span> <b>'+fcoord(info.lat,info.lon)+'</b> <span class="dot">&middot;</span> '+list.length+' players';}
+  else el.textContent='';
+  document.getElementById('thead').innerHTML='<tr><th class="rk">#</th><th class="l" data-k="name">Player</th><th>Miss</th></tr>';
+  var body=list.map(function(r,i){var pod=i<3?' class="pod'+(i+1)+'"':'';
+    return '<tr><td class="rk"><span'+pod+'>'+(i+1)+'</span></td><td class="l nm">'+esc(players[r[5]])+'</td><td class="miss">'+fmtD(r[3])+'</td></tr>';}).join('');
+  document.getElementById('tbody').innerHTML=body||'<tr><td class="l" colspan="3" style="color:var(--muted);padding:16px">No data for this round.</td></tr>';
+}
+function render(){if(view==='players')renderPlayers();else renderRound();}
+
+// controls
+var vseg=document.getElementById('view');
+vseg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;view=b.dataset.v;
+  [].forEach.call(vseg.children,function(x){x.setAttribute('aria-pressed',x===b);});
+  document.getElementById('playersCtl').hidden=view!=='players';document.getElementById('roundsCtl').hidden=view!=='rounds';
+  document.querySelector('main').scrollTop=0;render();});
+var useg=document.getElementById('unit');
+useg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;unit=b.dataset.u;
+  [].forEach.call(useg.children,function(x){x.setAttribute('aria-pressed',x===b);});render();});
+document.getElementById('thead').addEventListener('click',function(e){var th=e.target.closest('th');if(!th||view!=='players')return;var k=th.dataset.k;if(!k)return;
+  if(k===sortKey)sortDir=-sortDir;else{sortKey=k;sortDir=(k==='name')?1:-1;}render();});
+var sd;document.getElementById('search').addEventListener('input',function(e){query=e.target.value.trim().toLowerCase();clearTimeout(sd);sd=setTimeout(renderPlayers,130);});
+document.getElementById('minr').addEventListener('input',function(e){minR=Math.max(1,+e.target.value||1);renderPlayers();});
+function setRound(n){curRound=Math.max(MINR,Math.min(MAXR,n|0));document.getElementById('rnum').value=curRound;renderRound();}
+document.getElementById('rnum').addEventListener('change',function(e){setRound(+e.target.value);});
+document.getElementById('rprev').addEventListener('click',function(){setRound(curRound-1);});
+document.getElementById('rnext').addEventListener('click',function(){setRound(curRound+1);});
+document.getElementById('rnum').value=curRound;
+
+render();
+})();
+</script>
+</body>
+</html>
