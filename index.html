@@ -46,6 +46,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .pop{position:absolute;top:calc(100% + 6px);left:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow);padding:12px;width:258px;display:flex;flex-direction:column;gap:10px}
 .poprow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .pop .num{width:58px;font:inherit;font-size:.8rem;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-variant-numeric:tabular-nums}
+.pop .popsep{font-size:.62rem;text-transform:uppercase;letter-spacing:.07em;color:var(--faint);font-weight:650;border-top:1px solid var(--line);padding-top:9px}
+.rspec{width:100%;font:inherit;font-size:.8rem;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-variant-numeric:tabular-nums}
+.rspec::placeholder{color:var(--faint)}
 .rr{position:relative;width:100%;height:22px}
 .rrtrack{position:absolute;top:9px;left:0;right:0;height:4px;background:var(--panel-2);border:1px solid var(--line);border-radius:3px}
 .rrfill{position:absolute;top:0;height:100%;background:var(--accent);border-radius:3px}
@@ -108,8 +111,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         </div></div>
       <div class="grp"><span class="lab">Units</span>
         <div class="seg" id="unit" role="group" aria-label="Distance units">
-          <button data-u="km" aria-pressed="true">km</button>
-          <button data-u="mi" aria-pressed="false">mi</button>
+          <button data-u="km" aria-pressed="false">km</button>
+          <button data-u="mi" aria-pressed="true">mi</button>
         </div></div>
       <div class="grp" id="seasons"><span class="lab">Season</span></div>
       <div class="grp">
@@ -126,6 +129,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
           <div class="rr" id="rr"><div class="rrtrack"><div class="rrfill" id="rrfill"></div></div>
             <input type="range" id="rmin" min="1" max="340" value="1" step="1" aria-label="First round">
             <input type="range" id="rmax" min="1" max="340" value="340" step="1" aria-label="Last round"></div>
+          <div class="popsep">or pick exact rounds</div>
+          <input class="rspec" id="rspec" type="text" inputmode="numeric" placeholder="e.g. 241  or  73, 85, 102-110" aria-label="Specific rounds">
         </div>
       </div>
       <div class="grp combo">
@@ -133,6 +138,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         <button class="clr" id="clr" title="Clear" aria-label="Clear player filter" hidden>&times;</button>
         <div class="plist" id="plist" role="listbox" hidden></div>
       </div>
+      <label class="chk"><input type="checkbox" id="mlabels" checked> Place names</label>
       <label class="chk"><input type="checkbox" id="answers"> Answers</label>
       <button class="btn" id="reset">Reset view</button>
     </div>
@@ -186,7 +192,7 @@ map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right')
 map.touchZoomRotate.disableRotation();
 
 // state
-var seasonOn={}, query='', exactPlayer=null, rMin=1, rMax=RMAX, view='points', unit='km', showAns=false;
+var seasonOn={}, query='', exactPlayer=null, rMin=1, rMax=RMAX, roundMode='range', listRounds=[], view='points', unit='mi', showAns=false;
 D.meta.seasons.forEach(function(s){seasonOn[s]=true;});
 
 function fmtN(n){return n.toLocaleString('en-US');}
@@ -198,13 +204,18 @@ function playerSet(){
   if(query){var l=[];for(var k=0;k<players.length;k++)if(lowName[k].indexOf(query)>=0)l.push(k);return l;}
   return null;
 }
+function parseSpec(str){var out=[],seen={};function add(r){if(r>=1&&r<=RMAX&&!seen[r]){seen[r]=1;out.push(r);}}
+  String(str||'').split(',').forEach(function(tok){tok=tok.trim();if(!tok)return;var m=tok.match(/^(\d+)\s*-\s*(\d+)$/);
+    if(m){var a=+m[1],b=+m[2];for(var r=Math.min(a,b);r<=Math.max(a,b);r++)add(r);}else if(/^\d+$/.test(tok))add(+tok);});
+  out.sort(function(a,b){return a-b;});return out;}
+function roundExpr(){return roundMode==='list'?['in',['get','r'],['literal',listRounds.length?listRounds:[-1]]]:['all',['>=',['get','r'],rMin],['<=',['get','r'],rMax]];}
 function buildFilter(pset){
   var seas=D.meta.seasons.filter(function(s){return seasonOn[s];});
-  var f=['all',['in',['get','s'],['literal',seas]],['>=',['get','r'],rMin],['<=',['get','r'],rMax]];
+  var f=['all',['in',['get','s'],['literal',seas]],roundExpr()];
   if(pset)f.push(['in',['get','p'],['literal',pset]]);
   return f;
 }
-function answersFilter(){var seas=D.meta.seasons.filter(function(s){return seasonOn[s];});return ['all',['in',['get','s'],['literal',seas]],['>=',['get','r'],rMin],['<=',['get','r'],rMax]];}
+function answersFilter(){var seas=D.meta.seasons.filter(function(s){return seasonOn[s];});return ['all',['in',['get','s'],['literal',seas]],roundExpr()];}
 
 function apply(){
   var pset=playerSet(), f=buildFilter(pset);
@@ -214,8 +225,8 @@ function apply(){
   updateStats(pset);
 }
 function updateStats(pset){
-  var ps=pset?new Set(pset):null,n=0,rs={},pp={},near=0,best=1e9,ds=[];
-  for(var i=0;i<N;i++){var pr=P[i];if(!seasonOn[pr[2]])continue;if(pr[4]<rMin||pr[4]>rMax)continue;if(ps&&!ps.has(pr[5]))continue;
+  var ps=pset?new Set(pset):null,lset=roundMode==='list'?new Set(listRounds):null,n=0,rs={},pp={},near=0,best=1e9,ds=[];
+  for(var i=0;i<N;i++){var pr=P[i];if(!seasonOn[pr[2]])continue;if(lset?!lset.has(pr[4]):(pr[4]<rMin||pr[4]>rMax))continue;if(ps&&!ps.has(pr[5]))continue;
     n++;rs[pr[4]]=1;pp[pr[5]]=1;var d=pr[3];ds.push(d);if(d<50)near++;if(d<best)best=d;}
   ds.sort(function(a,b){return a-b;});var med=n?ds[n>>1]:0;
   var rows=[['Guesses',fmtN(n)],['Rounds',fmtN(Object.keys(rs).length)],['Players',fmtN(Object.keys(pp).length)],
@@ -246,20 +257,20 @@ function addDataLayers(){
   if(!map.getSource('answers'))map.addSource('answers',{type:'geojson',data:answersFC});
   var before=firstSymbolId();
   if(!map.getLayer('heat'))map.addLayer({id:'heat',type:'heatmap',source:'guesses',layout:{visibility:view==='density'?'visible':'none'},paint:{
-    'heatmap-weight':0.8,
-    'heatmap-intensity':['interpolate',['linear'],['zoom'],0,0.6,4,1,9,2],
-    'heatmap-radius':['interpolate',['linear'],['zoom'],0,7,3,14,6,22,10,40],
-    'heatmap-opacity':['interpolate',['linear'],['zoom'],0,0.9,11,0.75],
-    'heatmap-color':['interpolate',['linear'],['heatmap-density'],0,'rgba(0,0,0,0)',0.12,'#2a106a',0.3,'#7b1f8f',0.5,'#c62f72',0.7,'#f16a3f',0.88,'#ffb43d',1,'#fff0a8']}},before);
+    'heatmap-weight':0.5,
+    'heatmap-intensity':['interpolate',['linear'],['zoom'],0,0.18,3,0.35,6,0.7,10,1.3,14,2.2],
+    'heatmap-radius':['interpolate',['linear'],['zoom'],0,4,3,9,6,16,10,30,14,55],
+    'heatmap-opacity':['interpolate',['linear'],['zoom'],0,0.85,12,0.7],
+    'heatmap-color':['interpolate',['linear'],['heatmap-density'],0,'rgba(0,0,0,0)',0.1,'#1b0b3a',0.3,'#5a1d6e',0.5,'#9e2d63',0.68,'#d8503a',0.85,'#f4a63a',1,'#ffe98f']}},before);
   if(!map.getLayer('pts'))map.addLayer({id:'pts',type:'circle',source:'guesses',layout:{visibility:view==='points'?'visible':'none'},paint:{
     'circle-color':accColorExpr(),
     'circle-radius':['interpolate',['linear'],['zoom'],0,1.3,3,2.1,6,3.3,10,5.5,14,8],
-    'circle-opacity':['interpolate',['linear'],['zoom'],0,0.78,8,0.9],
-    'circle-stroke-width':['interpolate',['linear'],['zoom'],6,0,9,0.6],'circle-stroke-color':'rgba(10,15,25,.6)'}},before);
+    'circle-opacity':['interpolate',['linear'],['zoom'],0,0.82,8,0.92],
+    'circle-stroke-width':['interpolate',['linear'],['zoom'],6,0,9,0.6],'circle-stroke-color':'rgba(10,15,25,.6)'}});
   if(!map.getLayer('answers'))map.addLayer({id:'answers',type:'circle',source:'answers',layout:{visibility:showAns?'visible':'none'},paint:{
     'circle-radius':['interpolate',['linear'],['zoom'],0,2.5,6,5,12,9],'circle-color':'rgba(0,0,0,0)',
-    'circle-stroke-width':1.6,'circle-stroke-color':'#ffffff','circle-opacity':1}},before);
-  bindHover();apply();updateLegend();
+    'circle-stroke-width':1.6,'circle-stroke-color':'#ffffff','circle-opacity':1}});
+  bindHover();applyMapLabels();apply();updateLegend();
 }
 map.on('load',addDataLayers);
 function setBase(url){map.setStyle(url);var tries=0,iv=setInterval(function(){tries++;if(map.isStyleLoaded()){clearInterval(iv);addDataLayers();}else if(tries>80){clearInterval(iv);}},100);}
@@ -289,16 +300,21 @@ sc.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)r
 // rounds
 var roundsPop=document.getElementById('roundsPop'),roundsBtn=document.getElementById('roundsBtn'),roundsLbl=document.getElementById('roundsLbl');
 var rmin=document.getElementById('rmin'),rmax=document.getElementById('rmax'),rrfill=document.getElementById('rrfill'),rfrom=document.getElementById('rfrom'),rto=document.getElementById('rto');
-function roundsText(){return (rMin===1&&rMax===RMAX)?'All':(rMin===rMax?('#'+rMin):(rMin+'–'+rMax));}
-function syncRounds(){rmin.value=rMin;rmax.value=rMax;rfrom.value=rMin;rto.value=rMax;rrfill.style.left=((rMin-1)/(RMAX-1)*100)+'%';rrfill.style.width=((rMax-rMin)/(RMAX-1)*100)+'%';rmin.style.zIndex=(rMin>RMAX-12)?5:3;roundsLbl.textContent=roundsText();
-  [].forEach.call(document.querySelectorAll('#rpresets .pill'),function(x){var n=x.dataset.n;var on=(n==='all')?(rMin===1&&rMax===RMAX):(rMin===RMAX-(+n)+1&&rMax===RMAX);x.setAttribute('aria-pressed',on);});}
-var afd;function setRange(lo,hi){lo=Math.max(1,Math.min(RMAX,lo|0));hi=Math.max(1,Math.min(RMAX,hi|0));rMin=Math.min(lo,hi);rMax=Math.max(lo,hi);syncRounds();clearTimeout(afd);afd=setTimeout(apply,60);}
+var rspec=document.getElementById('rspec');
+function roundsText(){if(roundMode==='list')return listRounds.length?(listRounds.length<=4?('#'+listRounds.join(', ')):(listRounds.length+' rounds')):'none';
+  return (rMin===1&&rMax===RMAX)?'All':(rMin===rMax?('#'+rMin):(rMin+'–'+rMax));}
+function syncRounds(){var rangeMode=roundMode==='range';
+  if(rangeMode){rmin.value=rMin;rmax.value=rMax;rfrom.value=rMin;rto.value=rMax;rrfill.style.left=((rMin-1)/(RMAX-1)*100)+'%';rrfill.style.width=((rMax-rMin)/(RMAX-1)*100)+'%';rmin.style.zIndex=(rMin>RMAX-12)?5:3;}
+  roundsLbl.textContent=roundsText();
+  [].forEach.call(document.querySelectorAll('#rpresets .pill'),function(x){var n=x.dataset.n;var on=rangeMode&&((n==='all')?(rMin===1&&rMax===RMAX):(rMin===RMAX-(+n)+1&&rMax===RMAX));x.setAttribute('aria-pressed',on);});}
+var afd;function setRange(lo,hi){roundMode='range';listRounds=[];rspec.value='';lo=Math.max(1,Math.min(RMAX,lo|0));hi=Math.max(1,Math.min(RMAX,hi|0));rMin=Math.min(lo,hi);rMax=Math.max(lo,hi);syncRounds();clearTimeout(afd);afd=setTimeout(apply,60);}
 roundsBtn.addEventListener('click',function(){var h=roundsPop.hidden;roundsPop.hidden=!h;roundsBtn.setAttribute('aria-expanded',h);});
 document.getElementById('rpresets').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var n=b.dataset.n;if(n==='all')setRange(1,RMAX);else setRange(RMAX-(+n)+1,RMAX);});
 rmin.addEventListener('input',function(){setRange(+rmin.value,+rmax.value);});
 rmax.addEventListener('input',function(){setRange(+rmin.value,+rmax.value);});
 rfrom.addEventListener('change',function(){setRange(+rfrom.value,+rto.value);});
 rto.addEventListener('change',function(){setRange(+rfrom.value,+rto.value);});
+var rsd;rspec.addEventListener('input',function(){var arr=parseSpec(rspec.value);if(rspec.value.trim()&&arr.length){roundMode='list';listRounds=arr;}else{roundMode='range';listRounds=[];}syncRounds();clearTimeout(rsd);rsd=setTimeout(apply,220);});
 rmax.style.zIndex=4;rmin.style.zIndex=3;
 // player
 var qi=document.getElementById('q'),plist=document.getElementById('plist'),clr=document.getElementById('clr'),qdeb;
@@ -320,6 +336,9 @@ qi.addEventListener('keydown',function(e){var items=[].slice.call(plist.querySel
 qi.addEventListener('blur',function(){setTimeout(closeList,120);});
 clr.addEventListener('click',function(){pickPlayer(-1);qi.focus();});
 // answers + reset + outside click
+var mapLabels=true;
+function applyMapLabels(){try{var ly=(map.getStyle()||{}).layers||[];ly.forEach(function(l){if(l.type==='symbol'){try{map.setLayoutProperty(l.id,'visibility',mapLabels?'visible':'none');}catch(e){}}});}catch(e){}}
+document.getElementById('mlabels').addEventListener('change',function(e){mapLabels=e.target.checked;applyMapLabels();});
 document.getElementById('answers').addEventListener('change',function(e){showAns=e.target.checked;if(map.getLayer('answers'))map.setLayoutProperty('answers','visibility',showAns?'visible':'none');});
 document.getElementById('reset').addEventListener('click',function(){map.flyTo({center:[12,28],zoom:1.35,duration:700});});
 document.addEventListener('mousedown',function(e){if(!roundsPop.hidden&&!e.target.closest('#roundsPop')&&!e.target.closest('#roundsBtn'))roundsPop.hidden=true;});
