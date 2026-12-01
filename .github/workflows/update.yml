@@ -1,11 +1,18 @@
 name: Update TPG data
 
 # Refreshes the current round (live.js) and rebuilds the finalized dataset
-# (points.js) when a round closes. Runs on a schedule and on demand.
+# (points.js) when a round closes. When points.js changes, also regenerates
+# the stats page's region data (stats_geo.js) via gen_geo.py. Runs on a
+# schedule and on demand.
 on:
   schedule:
     - cron: "*/30 * * * *"   # every 30 minutes (change cadence here)
   workflow_dispatch:
+    inputs:
+      force_geo:
+        description: "Force-regenerate stats_geo.js even if points.js did not change"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,13 +29,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install deps (numpy, for gen_geo.py)
+        run: pip install --quiet numpy
+      - name: Cache GeoNames data
+        uses: actions/cache@v4
+        with:
+          path: geo_data
+          key: geonames-cities5000-admin1-v1
       - name: Build data from travelpicsgame.com
         run: python build_data.py
+      - name: Regenerate region stats (stats_geo.js) when points.js changed
+        continue-on-error: true
+        env:
+          FORCE_GEO: ${{ github.event.inputs.force_geo }}
+        run: |
+          if [ "$FORCE_GEO" = "true" ] || ! git diff --quiet -- points.js; then
+            echo "Regenerating stats_geo.js (points.js changed or forced)…"
+            python gen_geo.py geo_data "https://travelpicsgame.com/api/v1/rounds/1" stats_geo.js
+          else
+            echo "points.js unchanged — skipping region regeneration."
+          fi
       - name: Commit if changed
         run: |
           git config user.name "tpg-data-bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add points.js live.js ver.js
+          git add points.js live.js ver.js stats_geo.js
           if git diff --cached --quiet; then
             echo "No data changes."
           else
