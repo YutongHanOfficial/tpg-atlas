@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Travel Pics Stats</title>
-<meta name="description" content="Every stat from World TPG — the countries and regions the game has visited, where guesses land, accuracy, rounds, seasons and players across rounds 1-340.">
+<meta name="description" content="Every stat from World TPG — the countries and regions the game has visited, where guesses land by country and subdivision, accuracy, rounds, seasons, and a per-player explorer across rounds 1-340.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
@@ -13,6 +13,7 @@
   --bg:#070b14;--panel:#0e1521;--panel-2:#131c2b;--line:#233247;
   --ink:#e9eef7;--muted:#9aa8bd;--faint:#8a98ad;
   --accent:#36d08a;--accent-ink:#8affc0;--chip:#172133;
+  --blue:#67b0e8;--blue-ink:#9bd0ff;
   --good:#39d98a;--mid:#f0c64a;--bad:#ef6a4b;
   --r1:8px;--r2:12px;--shadow:0 8px 24px rgba(0,0,0,.30);
   --ui:"Inter",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
@@ -40,7 +41,7 @@ header{background:var(--panel);border-bottom:1px solid var(--line);position:stic
 .seg button[aria-pressed="true"]{background:var(--panel);color:var(--accent-ink);box-shadow:0 1px 2px rgba(0,0,0,.4)}
 .seg.sm button{padding:5px 9px;font-size:12px}
 .flab{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:600}
-button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px}
 .sub{color:var(--muted);font-size:12.5px;padding-bottom:14px}
 .sub b{color:var(--accent-ink)}
@@ -88,6 +89,7 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
 .pchip{background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:12px;color:var(--muted)}
 .pchip b{color:var(--accent-ink);font-weight:700;font-variant-numeric:tabular-nums}
+.pchip.win b{color:var(--mid)}
 
 .supers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .super{background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r1);padding:11px 12px}
@@ -108,6 +110,38 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .stbl .mb{position:relative;height:7px;background:var(--panel-2);border-radius:4px;overflow:hidden;min-width:60px;margin-top:4px}
 .stbl .mb i{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:4px}
 
+/* player explorer */
+.explorer{border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}
+.psearch{display:flex;gap:8px;align-items:center;margin:4px 0 12px;max-width:460px}
+.psearch input{flex:1;min-width:0;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;color:var(--ink);font:inherit;font-size:13.5px;padding:10px 13px}
+.psearch input::placeholder{color:var(--faint)}
+.psearch input:focus{border-color:transparent}
+.psearch .pbtn{border:1px solid var(--line);background:var(--panel-2);color:var(--muted);font:inherit;font-weight:600;padding:9px 13px;border-radius:9px;cursor:pointer;white-space:nowrap}
+.psearch .pbtn:hover{color:var(--ink);border-color:var(--faint)}
+.pquick{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.pquick .qlab{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);font-weight:700;margin-right:2px}
+.q{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12px;color:var(--muted);cursor:pointer;font-family:inherit;transition:all .12s var(--ease)}
+.q:hover{color:var(--ink);border-color:var(--faint)}
+.q b{color:var(--ink);font-weight:600}
+.q small{color:var(--faint)}
+.phead{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin:2px 0 14px}
+.phead h3{font-family:var(--disp);font-size:21px;font-weight:800;letter-spacing:-.01em;margin:0}
+.phead .pmeta{color:var(--muted);font-size:12.5px}
+.phead .pmeta b{color:var(--accent-ink)}
+.phead .pmap{margin-left:auto}
+.phead .pmap a{color:var(--blue-ink);text-decoration:none;font-weight:600;font-size:12.5px}
+.phead .pmap a:hover{text-decoration:underline}
+.ptiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 4px}
+.pt{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-width:0}
+.pt .n{font-family:var(--disp);font-size:19px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.pt .k{font-size:11px;color:var(--faint);margin-top:6px}
+.pt .x{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt .x a{color:var(--blue-ink);text-decoration:none}
+.pcols{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px;margin-top:4px}
+.pcols .col{min-width:0}
+.pnote{color:var(--faint);font-size:12px;margin-top:10px}
+.pempty{color:var(--muted);font-size:13px;padding:6px 0 2px}
+
 .foot{color:var(--faint);font-size:12px;padding:18px 0 8px;border-top:1px solid var(--line);margin-top:22px}
 .foot a{color:var(--muted)}
 
@@ -120,6 +154,8 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
   .hero{grid-template-columns:repeat(2,1fr)}
   .grid{grid-template-columns:1fr}
   .supers{grid-template-columns:1fr}
+  .ptiles{grid-template-columns:repeat(2,1fr)}
+  .pcols{grid-template-columns:1fr}
   main{padding-left:16px;padding-right:16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -141,8 +177,19 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
   <main class="gut">
     <div class="sub" id="sub">Loading&hellip;</div>
     <div class="hero" id="hero"></div>
+    <section class="card wide explorer" id="explorer">
+      <h2>Player explorer</h2>
+      <div class="cap" id="expCap">Search any player to see their accuracy, how they finish, and where their guesses land.</div>
+      <div class="psearch">
+        <input id="pq" list="plist" placeholder="Type a player name&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search players">
+        <datalist id="plist"></datalist>
+        <button class="pbtn" id="pclear" hidden>Clear</button>
+      </div>
+      <div class="pquick" id="pquick"></div>
+      <div id="playerPanel" hidden></div>
+    </section>
     <div class="grid" id="grid"></div>
-    <div class="foot">Countries/regions are derived by matching coordinates to the nearest place (GeoNames) — targets exactly, guesses to their nearest country. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>. <span id="gen"></span></div>
+    <div class="foot">Countries and regions come from matching coordinates to the nearest place (GeoNames) — round targets exactly within their country, guesses to their nearest populated place's country and first-level subdivision. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>. <span id="gen"></span></div>
   </main>
 </div>
 
@@ -152,11 +199,11 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 <script>
 (function(){
 "use strict";
-var D=window.TPG,GEO=window.TPG_GEO||{cont:{},sub:{},subCc:{},gloc:{}};
+var D=window.TPG,GEO=window.TPG_GEO||{cont:{},sub:{},subCc:{}};
 if(!D){document.getElementById('sub').textContent='Could not load data. Please refresh.';return;}
 var P=D.pts,countries=D.countries,players=D.players,roundN=D.roundN,truth=D.truth,meta=D.meta;
 var MI=0.621371,N=P.length,cont=GEO.cont||{};
-var unit='mi',curSeason=null;
+var unit='mi',curSeason=null,curPlayer=null;
 function conv(km){return unit==='mi'?km*MI:km;}
 function fmtN(n){return Math.round(n).toLocaleString('en-US');}
 function fmt2(n){return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -165,6 +212,8 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;
 function pct(a,b){return b?(100*a/b):0;}
 function byN(a,b){return b.n-a.n;}
 function byNName(a,b){return b.n-a.n||a.name.localeCompare(b.name);}
+function asc(a,b){return a-b;}
+function median(sorted){return sorted.length?sorted[sorted.length>>1]:0;}
 
 var ACC=[[0,'#16bf6e'],[300,'#83c73a'],[1200,'#efc932'],[3500,'#ef8a2e'],[9000,'#e24a37'],[20015,'#b5386f']];
 function hx(h){h=h.replace('#','');return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
@@ -172,22 +221,62 @@ function mix(a,b,t){var A=hx(a),B=hx(b);return'rgb('+Math.round(A[0]+(B[0]-A[0])
 function accAt(km){var s=ACC;for(var j=0;j<s.length-1;j++){if(km<=s[j+1][0])return mix(s[j][1],s[j+1][1],(km-s[j][0])/(s[j+1][0]-s[j][0]));}return s[s.length-1][1];}
 var CCOL={'Asia':'#5aa9e6','Africa':'#f0a24a','Europe':'#8a7be8','North America':'#3ec8a0','South America':'#e8696b','Oceania':'#d9c24a','Antarctica':'#9fb2c9'};
 
+// ---- decode packed per-guess subdivision array ----
+var ALPHA="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",AMAP={};
+for(var ai=0;ai<ALPHA.length;ai++)AMAP[ALPHA.charAt(ai)]=ai;
+var gsubN=GEO.gsubN||[""],gsubC=GEO.gsubC||[""],GSUB=null,GN=0;
+(function(){
+  var s=GEO.gsub,w=GEO.gsubW,n=GEO.gN||0;
+  if(!s||!w||!n){return;}
+  GSUB=new Int32Array(n);var pos=0;
+  for(var i=0;i<n;i++){var v=0;for(var c=0;c<w;c++){v=v*64+(AMAP[s.charAt(pos++)]||0);}GSUB[i]=v;}
+  GN=Math.min(n,N); // use only aligned prefix
+})();
+
 // per-round static maps
 var rCountry={},rSeason={},rWater={},rSub={},rSubCc={};
 truth.forEach(function(t){rCountry[t[2]]=t[4];rSeason[t[2]]=t[3];rWater[t[2]]=t[5];});
 Object.keys(GEO.sub||{}).forEach(function(k){rSub[+k]=GEO.sub[k];rSubCc[+k]=(GEO.subCc||{})[k];});
-var rounds=truth.map(function(t){return t[2];}).sort(function(a,b){return a-b;});
+var rounds=truth.map(function(t){return t[2];}).sort(asc);
 var seasons=meta.seasons.slice();
 
 // season-by-season table (always all seasons)
 var seasonStat=seasons.map(function(s){var rs={},pls={},ds=[],g=0;
   for(var k=0;k<N;k++){var p=P[k];if(p[2]!==s)continue;g++;rs[p[4]]=1;pls[p[5]]=1;if(p[3]>=0)ds.push(p[3]);}
-  ds.sort(function(a,b){return a-b;});
-  return{s:s,rounds:Object.keys(rs).length,guesses:g,players:Object.keys(pls).length,med:ds.length?ds[ds.length>>1]:0};});
+  ds.sort(asc);
+  return{s:s,rounds:Object.keys(rs).length,guesses:g,players:Object.keys(pls).length,med:median(ds)};});
 
-function guessLoc(sel){var g=GEO.gloc||{};
-  if(sel===null){var t={};Object.keys(g).forEach(function(s){var o=g[s];Object.keys(o).forEach(function(c){t[c]=(t[c]||0)+o[c];});});return t;}
-  return g[String(sel)]||{};}
+// aggregate guess locations (country + region + continent), optionally scoped to one player
+function guessAgg(sel,pi){
+  var country=Object.create(null),region=Object.create(null),cont_=Object.create(null),ocean=0,geo=0;
+  if(GSUB){for(var i=0;i<GN;i++){var p=P[i];
+    if(sel!==null&&p[2]!==sel)continue; if(pi!=null&&p[5]!==pi)continue;
+    geo++; var gi=GSUB[i],c=gsubC[gi];
+    if(!c){ocean++;continue;}
+    country[c]=(country[c]||0)+1; var ct=cont[c]; if(ct)cont_[ct]=(cont_[ct]||0)+1;
+    var rn=gsubN[gi]; if(rn){var k=rn+'\u0001'+c; var o=region[k]||(region[k]={name:rn,country:c,n:0}); o.n++;}
+  }}
+  var cl=[],c2; for(c2 in country)cl.push({name:c2,n:country[c2]}); cl.sort(byNName);
+  var rl=[],rk; for(rk in region)rl.push(region[rk]); rl.sort(byNName);
+  var contl=[],c3; for(c3 in cont_)contl.push({name:c3,n:cont_[c3]}); contl.sort(byN);
+  return{countries:cl,regions:rl,contList:contl,ocean:ocean,tot:geo};
+}
+
+// per-player accuracy + finishing stats
+function playerStats(pi,sel){
+  var ds=[],ranks=[],best={d:1/0,rn:null},rs={},bull=0,wins=0,t3=0,t10=0,t50=0,bestRank={r:1/0,rn:null};
+  for(var i=0;i<N;i++){var p=P[i];if(p[5]!==pi)continue;if(sel!==null&&p[2]!==sel)continue;
+    rs[p[4]]=1;var d=p[3],rk=p[7];
+    if(d>=0){ds.push(d);if(d===0)bull++;if(d<best.d)best={d:d,rn:p[4]};}
+    if(rk>0){ranks.push(rk);if(rk===1)wins++;if(rk<=3)t3++;if(rk<=10)t10++;if(rk<=50)t50++;if(rk<bestRank.r)bestRank={r:rk,rn:p[4]};}
+  }
+  ds.sort(asc);
+  var meanR=ranks.length?ranks.reduce(function(a,b){return a+b;},0)/ranks.length:0;
+  var meanD=ds.length?ds.reduce(function(a,b){return a+b;},0)/ds.length:0;
+  return{n:ds.length,rounds:Object.keys(rs).length,ds:ds,med:median(ds),mean:meanD,best:best,bull:bull,
+    nrank:ranks.length,wins:wins,t3:t3,t10:t10,t50:t50,bestRank:bestRank,meanRank:meanR};
+}
+
 function topK(obj){var bk=null,bv=null;Object.keys(obj).forEach(function(k){if(bv===null||obj[k]>bv){bv=obj[k];bk=k;}});return{k:bk,v:bv};}
 
 // ---- compute everything for the current season filter ----
@@ -198,8 +287,8 @@ function build(){
     allD.push(d);if(d===0)bull++;if(d<closest.d)closest={d:d,pl:p[5],rn:p[4]};
     perN[p[5]]=(perN[p[5]]||0)+1;if(p[7]===1)perW[p[5]]=(perW[p[5]]||0)+1;
     (pmed[p[5]]||(pmed[p[5]]=[])).push(d);(roundMiss[p[4]]||(roundMiss[p[4]]=[])).push(d);}
-  allD.sort(function(a,b){return a-b;});
-  var medAll=allD.length?allD[allD.length>>1]:0,meanAll=allD.length?allD.reduce(function(a,b){return a+b;},0)/allD.length:0;
+  allD.sort(asc);
+  var medAll=median(allD),meanAll=allD.length?allD.reduce(function(a,b){return a+b;},0)/allD.length:0;
   var rlist=rounds.filter(function(rn){return sel===null||rSeason[rn]===sel;});
   // target countries
   var cR={},openSea=0;rlist.forEach(function(rn){var ci=rCountry[rn];if(ci)cR[ci]=(cR[ci]||0)+1;else openSea++;});
@@ -212,25 +301,21 @@ function build(){
   var subList=Object.keys(sR).map(function(k){return{name:sL[k].name,country:sL[k].country,n:sR[k]};}).sort(byNName);
   var subCountries={};subList.forEach(function(s){subCountries[s.country]=1;});
   // rounds
-  var roundInfo=rlist.map(function(rn){var ms=(roundMiss[rn]||[]).slice().sort(function(a,b){return a-b;});return{rn:rn,n:roundN[rn]||0,med:ms.length?ms[ms.length>>1]:null,ci:rCountry[rn],sub:rSub[rn]};});
+  var roundInfo=rlist.map(function(rn){var ms=(roundMiss[rn]||[]).slice().sort(asc);return{rn:rn,n:roundN[rn]||0,med:ms.length?median(ms):null,ci:rCountry[rn],sub:rSub[rn]};});
   var byPart=roundInfo.filter(function(r){return r.n>0;}).sort(function(a,b){return b.n-a.n;});
   var byHard=roundInfo.filter(function(r){return r.med!=null&&r.n>=20;}).sort(function(a,b){return b.med-a.med;});
   // players
   var MINMED=Math.max(5,Math.min(30,Math.round(rlist.length*0.4)));
   var mostRounds=topK(perN),mostWins=topK(perW),bestMed={pl:null,med:1e9};
-  Object.keys(pmed).forEach(function(pl){var a=pmed[pl];if(a.length<MINMED)return;a.sort(function(x,y){return x-y;});var m=a[a.length>>1];if(m<bestMed.med)bestMed={pl:+pl,med:m};});
-  // where guesses land
-  var gl=guessLoc(sel),glList=[],glOcean=0;
-  Object.keys(gl).forEach(function(nm){if(nm==='Ocean / remote')glOcean=gl[nm];else glList.push({name:nm,n:gl[nm]});});
-  glList.sort(byNName);
-  var glTot=glList.reduce(function(a,b){return a+b.n;},0)+glOcean;
-  var glCont={};glList.forEach(function(x){var c=cont[x.name];if(c)glCont[c]=(glCont[c]||0)+x.n;});
-  var glContList=Object.keys(glCont).map(function(c){return{name:c,n:glCont[c]};}).sort(byN);
+  Object.keys(pmed).forEach(function(pl){var a=pmed[pl];if(a.length<MINMED)return;a.sort(asc);var m=median(a);if(m<bestMed.med)bestMed={pl:+pl,med:m};});
+  // where guesses land (country + region + continent)
+  var ga=guessAgg(sel,null);
+  var gRegionCountries={};ga.regions.forEach(function(r){gRegionCountries[r.country]=1;});
   return{sel:sel,allD:allD,medAll:medAll,meanAll:meanAll,bull:bull,closest:closest,
     nGuess:allD.length,nRounds:rlist.length,nPlayers:Object.keys(perN).length,
     countryList:countryList,openSea:openSea,contList:contList,subList:subList,subCountries:subCountries,
     byPart:byPart,byHard:byHard,mostRounds:mostRounds,mostWins:mostWins,bestMed:bestMed,MINMED:MINMED,
-    glList:glList,glOcean:glOcean,glTot:glTot,glContList:glContList};
+    glList:ga.countries,gRegions:ga.regions,glOcean:ga.ocean,glTot:ga.tot,glContList:ga.contList,gRegionCountries:gRegionCountries};
 }
 
 // ---- tooltip ----
@@ -244,6 +329,7 @@ function wireTips(root){root.querySelectorAll('[data-tip]').forEach(function(el)
 
 // ---- render helpers ----
 function tile(n,k,x){return'<div class="tile"><div class="n">'+n+'</div><div class="k">'+k+'</div>'+(x?'<div class="x">'+x+'</div>':'')+'</div>';}
+function ptile(n,k,x){return'<div class="pt"><div class="n">'+n+'</div><div class="k">'+k+'</div>'+(x?'<div class="x">'+x+'</div>':'')+'</div>';}
 function barList(rows,max,cls,opt){opt=opt||{};var html='<div class="bars">';
   rows.forEach(function(r,idx){var w=max?(r.n/max*100):0;
     html+='<div class="bar'+(cls?' '+cls:'')+'" data-tip="'+esc(r.tip)+'"'+(idx>=(opt.initial||rows.length)?' data-extra="1" hidden':'')+'>'+
@@ -252,17 +338,29 @@ function barList(rows,max,cls,opt){opt=opt||{};var html='<div class="bars">';
   html+='</div>';
   if(opt.initial&&rows.length>opt.initial)html+='<div class="morerow"><button class="morebtn" data-more>Show all '+fmtN(rows.length)+' &darr;</button></div>';
   return html;}
-function wireMore(card){var btn=card.querySelector('[data-more]');if(!btn)return;var open=false,total=card.querySelectorAll('[data-extra]').length;
-  btn.addEventListener('click',function(){open=!open;card.querySelectorAll('[data-extra]').forEach(function(x){x.hidden=!open;});btn.innerHTML=open?'Show less &uarr;':('Show all '+fmtN(total)+' more &darr;');wireTips(card);});}
+function wireMore(scope){var btn=scope.querySelector('[data-more]');if(!btn)return;var open=false,total=scope.querySelectorAll('[data-extra]').length;
+  btn.addEventListener('click',function(){open=!open;scope.querySelectorAll('[data-extra]').forEach(function(x){x.hidden=!open;});btn.innerHTML=open?'Show less &uarr;':('Show all '+fmtN(total)+' more &darr;');wireTips(scope);});}
 function continentBlock(list,total){return'<div class="conrow">'+list.map(function(c){var w=list[0]?c.n/list[0].n*100:0;
   return'<div class="con" data-tip="<b>'+esc(c.name)+'</b><div class=d>'+fmtN(c.n)+(c.nc?(' &middot; '+c.nc+' countries'):'')+'</div>">'+
    '<div class="lab">'+esc(c.name)+'</div><div class="track"><div class="fill" style="width:'+w.toFixed(1)+'%;background:'+(CCOL[c.name]||'var(--accent)')+'"></div></div>'+
    '<div class="val">'+fmtN(c.n)+' <small>('+Math.round(pct(c.n,total))+'%)</small></div></div>';}).join('')+'</div>';}
 function superItem(st,sv,sx){return'<div class="super"><div class="st">'+st+'</div><div class="sv">'+sv+'</div>'+(sx?'<div class="sx">'+sx+'</div>':'')+'</div>';}
-function playerLink(name){return'./?players='+encodeURIComponent(name);}
+function playerMapLink(name){return'./?players='+encodeURIComponent(name);}
 function rlabel(r){var c=r.ci?countries[r.ci]:'Water';return'R'+r.rn+' &middot; '+esc(c)+(r.sub?(' &middot; '+esc(r.sub)):'');}
+function histoHTML(ds){
+  var edges=[0,10,50,100,250,500,1000,2500,5000,10000,Infinity],counts=new Array(edges.length-1).fill(0);
+  for(var i=0;i<ds.length;i++){var v=conv(ds[i]);for(var b=0;b<edges.length-1;b++){if(v>=edges[b]&&v<edges[b+1]){counts[b]++;break;}}}
+  var max=Math.max.apply(null,counts)||1,html='<div class="histo">';
+  for(b=0;b<counts.length;b++){var mid=(edges[b]+(edges[b+1]===Infinity?edges[b]*1.6:edges[b+1]))/2,midKm=unit==='mi'?mid/MI:mid,col=accAt(midKm),hpx=counts[b]/max*100;
+    var lab=edges[b+1]===Infinity?('>'+fmtN(edges[b])):(fmtN(edges[b])+'–'+fmtN(edges[b+1]));
+    html+='<div class="hcol" data-tip="<b>'+lab+' '+unit+'</b><div class=d>'+fmtN(counts[b])+' guesses &middot; '+fmt2(pct(counts[b],ds.length))+'%</div>"><div class="hb" style="height:'+hpx.toFixed(1)+'%;background:'+col+'"></div></div>';}
+  html+='</div><div class="hax">';
+  for(b=0;b<counts.length;b++){var e=edges[b+1];html+='<span>'+(e===Infinity?'':fmtN(e))+'</span>';}
+  return html+'</div>';
+}
+function threshChips(ds){var ths=[1,10,50,100,500,1000];return ths.map(function(t){var c=0;for(var i=0;i<ds.length;i++)if(conv(ds[i])<t)c++;return'<span class="pchip">within '+t+' '+unit+' <b>'+fmt2(pct(c,ds.length))+'%</b></span>';}).join('');}
 
-// ---- render ----
+// ---- render aggregate sections ----
 function renderHero(d){
   document.getElementById('hero').innerHTML=[
     tile(fmtN(d.nGuess),'Guesses'),
@@ -270,7 +368,7 @@ function renderHero(d){
     tile(fmtN(d.nPlayers),'Players'),
     tile(fmtN(d.countryList.length),'Countries targeted'),
     tile(fmtN(d.glList.length),'Countries guessed in'),
-    tile(fmtN(d.subList.length),'Target subdivisions'),
+    tile(fmtN(d.gRegions.length),'Regions guessed in'),
     tile(d.nGuess?fmtD(d.medAll):'—','Median miss'),
     tile(fmtN(d.bull),'Bullseyes','within 0.5 km')
   ].join('');
@@ -282,46 +380,40 @@ function renderGrid(d){
   h+='<section class="card wide" id="cCountries"><h2>Countries the game has visited</h2>'+
      '<div class="cap"><b>'+d.countryList.length+'</b> countries targeted across '+fmtN(landRounds)+' rounds'+(d.openSea?(' &middot; <b>'+d.openSea+'</b> more out at open sea'):'')+'.</div>'+
      barList(d.countryList.map(function(c){return{label:c.name,n:c.n,tip:'<b>'+esc(c.name)+'</b><div class="d">targeted '+c.n+' time'+(c.n===1?'':'s')+'</div>'};}),d.countryList[0]?d.countryList[0].n:1,'',{initial:12})+'</section>';
-  // targets: continent + subdivisions (side by side)
+  // targets: continent + subdivisions
   var ctot=d.contList.reduce(function(a,b){return a+b.n;},0);
   h+='<section class="card" id="cCont"><h2>By continent</h2><div class="cap">Rounds played on each continent.</div>'+continentBlock(d.contList,ctot)+'</section>';
-  h+='<section class="card" id="cSub"><h2>First-level subdivisions</h2>'+
+  h+='<section class="card" id="cSub"><h2>First-level subdivisions targeted</h2>'+
      '<div class="cap"><b>'+d.subList.length+'</b> distinct regions across <b>'+Object.keys(d.subCountries).length+'</b> countries.</div>'+
      barList(d.subList.map(function(s){return{label:s.name,n:s.n,tip:'<b>'+esc(s.name)+'</b><div class="d">'+esc(s.country)+' &middot; '+s.n+' round'+(s.n===1?'':'s')+'</div>'};}),d.subList[0]?d.subList[0].n:1,'',{initial:12})+'</section>';
-  // submissions: where guesses land
-  h+='<section class="card wide" id="cGuess"><h2>Where guesses land</h2>'+
+  // submissions: where guesses land — countries
+  h+='<section class="card wide" id="cGuess"><h2>Where guesses land &middot; by country</h2>'+
      '<div class="cap">Every one of '+fmtN(d.glTot)+' guesses, placed in a country &middot; people have guessed in <b>'+d.glList.length+'</b> countries'+(d.glOcean?(' ('+fmtN(d.glOcean)+' out at sea/remote)'):'')+'.</div>'+
      barList(d.glList.map(function(c){return{label:c.name,n:c.n,tip:'<b>'+esc(c.name)+'</b><div class="d">'+fmtN(c.n)+' guesses &middot; '+fmt2(pct(c.n,d.glTot))+'%</div>'};}),d.glList[0]?d.glList[0].n:1,'b2',{initial:12})+
      '<div class="subhead">Guesses by continent</div>'+continentBlock(d.glContList,d.glTot)+'</section>';
+  // submissions: where guesses land — subdivisions
+  h+='<section class="card wide" id="cGuessSub"><h2>Where guesses land &middot; by first-level subdivision</h2>'+
+     '<div class="cap">The regions guesses fall in — <b>'+fmtN(d.gRegions.length)+'</b> subdivisions across <b>'+Object.keys(d.gRegionCountries).length+'</b> countries.</div>'+
+     barList(d.gRegions.map(function(s){return{label:s.name,n:s.n,tip:'<b>'+esc(s.name)+'</b><div class="d">'+esc(s.country)+' &middot; '+fmtN(s.n)+' guesses &middot; '+fmt2(pct(s.n,d.glTot))+'%</div>'};}),d.gRegions[0]?d.gRegions[0].n:1,'b2',{initial:12})+'</section>';
   // accuracy
   h+='<section class="card wide" id="cAcc"><h2>How close do people get?</h2><div class="cap" id="accCap"></div><div id="histoWrap"></div><div class="chips" id="accChips"></div></section>';
   // rounds + players
   h+='<section class="card" id="cRounds"><h2>Rounds</h2><div class="cap">Participation and difficulty.</div><div class="supers" id="roundSupers"></div></section>';
-  h+='<section class="card" id="cPlayers"><h2>Players</h2><div class="cap">Superlatives &middot; see the <a href="leaderboard" style="color:var(--accent-ink);text-decoration:none">leaderboard</a> for full rankings.</div><div class="supers" id="playerSupers"></div></section>';
+  h+='<section class="card" id="cPlayers"><h2>Players</h2><div class="cap">Superlatives &middot; click a name to open them above, or see the <a href="leaderboard" style="color:var(--accent-ink);text-decoration:none">leaderboard</a>.</div><div class="supers" id="playerSupers"></div></section>';
   // seasons
   h+='<section class="card wide" id="cSeasons"><h2>Season by season</h2><div class="cap">All '+seasons.length+' seasons'+(d.sel!==null?' &middot; Season '+d.sel+' is highlighted':'')+'.</div><div style="overflow-x:auto"><table class="stbl" id="seasonTbl"></table></div></section>';
   g.innerHTML=h;
   wireMore(document.getElementById('cCountries'));
   wireMore(document.getElementById('cSub'));
   wireMore(document.getElementById('cGuess'));
+  wireMore(document.getElementById('cGuessSub'));
   renderAccuracy(d);renderRoundSupers(d);renderPlayerSupers(d);renderSeasons(d);
   wireTips(g);
 }
 function renderAccuracy(d){
-  var edges=[0,10,50,100,250,500,1000,2500,5000,10000,Infinity],counts=new Array(edges.length-1).fill(0);
-  for(var i=0;i<d.allD.length;i++){var v=conv(d.allD[i]);for(var b=0;b<edges.length-1;b++){if(v>=edges[b]&&v<edges[b+1]){counts[b]++;break;}}}
-  var max=Math.max.apply(null,counts)||1,html='<div class="histo">';
-  for(b=0;b<counts.length;b++){var mid=(edges[b]+(edges[b+1]===Infinity?edges[b]*1.6:edges[b+1]))/2,midKm=unit==='mi'?mid/MI:mid,col=accAt(midKm),hpx=counts[b]/max*100;
-    var lab=edges[b+1]===Infinity?('>'+fmtN(edges[b])):(fmtN(edges[b])+'–'+fmtN(edges[b+1]));
-    html+='<div class="hcol" data-tip="<b>'+lab+' '+unit+'</b><div class=d>'+fmtN(counts[b])+' guesses &middot; '+fmt2(pct(counts[b],d.allD.length))+'%</div>"><div class="hb" style="height:'+hpx.toFixed(1)+'%;background:'+col+'"></div></div>';}
-  html+='</div><div class="hax">';
-  for(b=0;b<counts.length;b++){var e=edges[b+1];html+='<span>'+(e===Infinity?'':fmtN(e))+'</span>';}
-  html+='</div>';
-  document.getElementById('histoWrap').innerHTML=html;
+  document.getElementById('histoWrap').innerHTML=histoHTML(d.allD);
   document.getElementById('accCap').innerHTML='Distance from each of '+fmtN(d.allD.length)+' guesses to the answer. Median <b style="color:var(--accent-ink)">'+fmtD(d.medAll)+'</b> &middot; mean <b style="color:var(--accent-ink)">'+fmtD(d.meanAll)+'</b>.';
-  var ths=[1,10,50,100,500,1000],thc=ths.map(function(){return 0;});
-  for(i=0;i<d.allD.length;i++){var vv=conv(d.allD[i]);for(var tj=0;tj<ths.length;tj++)if(vv<ths[tj])thc[tj]++;}
-  document.getElementById('accChips').innerHTML=ths.map(function(t,ix){return'<span class="pchip">within '+t+' '+unit+' <b>'+fmt2(pct(thc[ix],d.allD.length))+'%</b></span>';}).join('')+
+  document.getElementById('accChips').innerHTML=threshChips(d.allD)+
     (d.closest.pl!=null?('<span class="pchip">closest ever <b>'+fmtD(d.closest.d)+'</b> &middot; '+esc(players[d.closest.pl])+'</span>'):'');
 }
 function renderRoundSupers(d){
@@ -334,12 +426,12 @@ function renderRoundSupers(d){
   ].join('');
 }
 function renderPlayerSupers(d){
-  function pl(t){return t.k!=null?('<a href="'+playerLink(players[t.k])+'">'+esc(players[t.k])+' ↗</a>'):'';}
+  function pl(t){return t.k!=null?('<a href="#" data-pick="'+esc(players[t.k])+'">'+esc(players[t.k])+' ↗</a>'):'';}
   document.getElementById('playerSupers').innerHTML=[
     superItem('Most rounds played',d.mostRounds.v!=null?fmtN(d.mostRounds.v):'—',pl(d.mostRounds)),
     superItem('Most round wins',d.mostWins.v!=null?fmtN(d.mostWins.v):'—',pl(d.mostWins)),
-    superItem('Best median ('+d.MINMED+'+ rounds)',d.bestMed.pl!=null?fmtD(d.bestMed.med):'—',d.bestMed.pl!=null?('<a href="'+playerLink(players[d.bestMed.pl])+'">'+esc(players[d.bestMed.pl])+' ↗</a>'):''),
-    superItem('Closest single guess',d.closest.pl!=null?fmtD(d.closest.d):'—',d.closest.pl!=null?('<a href="./?round='+d.closest.rn+'">'+esc(players[d.closest.pl])+', R'+d.closest.rn+' ↗</a>'):'')
+    superItem('Best median ('+d.MINMED+'+ rounds)',d.bestMed.pl!=null?fmtD(d.bestMed.med):'—',d.bestMed.pl!=null?('<a href="#" data-pick="'+esc(players[d.bestMed.pl])+'">'+esc(players[d.bestMed.pl])+' ↗</a>'):''),
+    superItem('Closest single guess',d.closest.pl!=null?fmtD(d.closest.d):'—',d.closest.pl!=null?('<a href="#" data-pick="'+esc(players[d.closest.pl])+'">'+esc(players[d.closest.pl])+'</a>, <a href="./?round='+d.closest.rn+'">R'+d.closest.rn+' ↗</a>'):'')
   ].join('');
 }
 function renderSeasons(d){
@@ -350,23 +442,123 @@ function renderSeasons(d){
   h+='</tbody>';document.getElementById('seasonTbl').innerHTML=h;
 }
 
+// ---- player explorer ----
+var nameIdx={};players.forEach(function(nm,i){var k=nm.toLowerCase();if(!(k in nameIdx))nameIdx[k]=i;});
+var topPlayers=(function(){var pr={};for(var i=0;i<N;i++){var p=P[i];(pr[p[5]]||(pr[p[5]]={}))[p[4]]=1;}
+  return Object.keys(pr).map(function(k){return{i:+k,n:Object.keys(pr[k]).length};}).sort(function(a,b){return b.n-a.n;}).slice(0,8);})();
+function buildExplorer(){
+  document.getElementById('plist').innerHTML=players.map(function(nm){return'<option value="'+esc(nm)+'">';}).join('');
+  document.getElementById('pquick').innerHTML='<span class="qlab">Try</span>'+topPlayers.map(function(t){
+    return'<button class="q" data-pick="'+esc(players[t.i])+'"><b>'+esc(players[t.i])+'</b> <small>'+t.n+' rounds</small></button>';}).join('');
+}
+function seasonLabel(){return curSeason===null?'all seasons':('Season '+curSeason);}
+function renderPlayerPanel(){
+  var el=document.getElementById('playerPanel'),quick=document.getElementById('pquick'),cap=document.getElementById('expCap');
+  if(curPlayer==null){el.hidden=true;el.innerHTML='';quick.hidden=false;
+    cap.textContent='Search any player to see their accuracy, how they finish, and where their guesses land.';return;}
+  quick.hidden=true;el.hidden=false;
+  var pi=curPlayer,name=players[pi],s=playerStats(pi,curSeason);
+  cap.innerHTML='Showing <b style="color:var(--accent-ink)">'+esc(name)+'</b> &middot; '+seasonLabel()+'. Clear to browse everyone.';
+  if(!s.n){el.innerHTML='<div class="phead"><h3>'+esc(name)+'</h3><div class="pmeta">no guesses in '+seasonLabel()+'</div></div>'+
+    '<div class="pempty">This player has no finalized guesses in '+seasonLabel()+'. Switch the season filter to <b>All</b> to see their full record.</div>';return;}
+  var ga=guessAgg(curSeason,pi);
+  var fieldMed=cur?cur.medAll:0; // cur holds the field median for the current season
+  var rel='';
+  if(fieldMed&&s.med){var diff=pct(fieldMed-s.med,fieldMed);rel=diff>=0?('<b>'+fmt2(Math.abs(diff))+'%</b> closer than the field'):('<b>'+fmt2(Math.abs(diff))+'%</b> farther than the field');}
+  var bestRoundLink=s.best.rn!=null?' &middot; <a href="./?round='+s.best.rn+'">R'+s.best.rn+' ↗</a>':'';
+  var h='';
+  h+='<div class="phead"><h3>'+esc(name)+'</h3>'+
+     '<div class="pmeta">'+seasonLabel()+' &middot; median miss <b>'+fmtD(s.med)+'</b>'+(rel?(' &middot; '+rel):'')+'</div>'+
+     '<div class="pmap"><a href="'+playerMapLink(name)+'">View guesses on the map ↗</a></div></div>';
+  // tiles
+  h+='<div class="ptiles">'+[
+    ptile(fmtN(s.n),'Guesses'),
+    ptile(fmtN(s.rounds),'Rounds played'),
+    ptile(fmtD(s.med),'Median miss'),
+    ptile(fmtD(s.mean),'Mean miss'),
+    ptile(s.best.d<1/0?fmtD(s.best.d):'—','Best guess',s.best.rn!=null?('R'+s.best.rn):''),
+    ptile(fmtN(s.bull),'Bullseyes','within 0.5 km'),
+    ptile(fmtN(s.wins),'Round wins','1st place'),
+    ptile(fmtN(s.t10),'Top-10 finishes')
+  ].join('')+'</div>';
+  // rank chips
+  h+='<div class="chips rankchips">'+
+    '<span class="pchip win">🥇 wins <b>'+fmtN(s.wins)+'</b> ('+fmt2(pct(s.wins,s.nrank))+'%)</span>'+
+    '<span class="pchip">top 3 <b>'+fmtN(s.t3)+'</b> ('+fmt2(pct(s.t3,s.nrank))+'%)</span>'+
+    '<span class="pchip">top 10 <b>'+fmtN(s.t10)+'</b> ('+fmt2(pct(s.t10,s.nrank))+'%)</span>'+
+    '<span class="pchip">top 50 <b>'+fmtN(s.t50)+'</b> ('+fmt2(pct(s.t50,s.nrank))+'%)</span>'+
+    (s.bestRank.r<1/0?('<span class="pchip">best finish <b>#'+fmtN(s.bestRank.r)+'</b>'+(s.bestRank.rn!=null?(' &middot; R'+s.bestRank.rn):'')+'</span>'):'')+
+    (s.meanRank?('<span class="pchip">avg finish <b>#'+fmt2(s.meanRank)+'</b></span>'):'')+'</div>';
+  // accuracy histogram
+  h+='<div class="subhead">Accuracy — all '+fmtN(s.n)+' guesses</div>'+histoHTML(s.ds)+'<div class="chips">'+threshChips(s.ds)+'</div>';
+  // where they guess
+  h+='<div class="subhead">Where '+esc(name)+' guesses</div><div class="pcols">';
+  h+='<div class="col" id="pGuessCountry"><div class="cap">By country &middot; <b>'+ga.countries.length+'</b> countries'+(ga.ocean?(' ('+fmtN(ga.ocean)+' at sea/remote)'):'')+'</div>'+
+    barList(ga.countries.map(function(c){return{label:c.name,n:c.n,tip:'<b>'+esc(c.name)+'</b><div class="d">'+fmtN(c.n)+' guesses &middot; '+fmt2(pct(c.n,ga.tot))+'%</div>'};}),ga.countries[0]?ga.countries[0].n:1,'b2',{initial:8})+
+    (ga.contList.length?('<div class="subhead">By continent</div>'+continentBlock(ga.contList,ga.tot)):'')+'</div>';
+  h+='<div class="col" id="pGuessRegion"><div class="cap">By first-level subdivision &middot; <b>'+ga.regions.length+'</b> regions</div>'+
+    barList(ga.regions.map(function(r){return{label:r.name,n:r.n,tip:'<b>'+esc(r.name)+'</b><div class="d">'+esc(r.country)+' &middot; '+fmtN(r.n)+' guesses &middot; '+fmt2(pct(r.n,ga.tot))+'%</div>'};}),ga.regions[0]?ga.regions[0].n:1,'b2',{initial:8})+'</div>';
+  h+='</div>';
+  if(!GSUB)h+='<div class="pnote">Guess-location data is being generated — refresh shortly.</div>';
+  el.innerHTML=h;
+  el.querySelectorAll('#pGuessCountry,#pGuessRegion').forEach(wireMore);
+  wireTips(el);
+}
+function selectPlayer(name,scroll){
+  var k=String(name||'').toLowerCase();
+  if(!(k in nameIdx))return false;
+  curPlayer=nameIdx[k];
+  document.getElementById('pq').value=players[curPlayer];
+  document.getElementById('pclear').hidden=false;
+  setURL();renderPlayerPanel();
+  if(scroll)document.getElementById('explorer').scrollIntoView({behavior:'smooth',block:'start'});
+  return true;
+}
+function clearPlayer(){curPlayer=null;var q=document.getElementById('pq');q.value='';document.getElementById('pclear').hidden=true;setURL();renderPlayerPanel();q.focus();}
+
+// ---- URL state (shareable) ----
+function setURL(){var p=new URLSearchParams();
+  if(curSeason!==null)p.set('season',curSeason);
+  if(curPlayer!=null)p.set('player',players[curPlayer]);
+  var qs=p.toString();history.replaceState(null,'',qs?('?'+qs):location.pathname);}
+function readURL(){var p=new URLSearchParams(location.search);
+  var s=p.get('season');if(s!==null&&s!==''&&seasons.indexOf(+s)>=0)curSeason=+s;
+  return p.get('player');}
+
 // ---- state + boot ----
 var cur=null;
 function rebuild(){cur=build();renderAll();}
 function renderAll(){
   document.getElementById('sub').innerHTML=(curSeason===null?('Every stat from World TPG &middot; rounds 1–'+rounds.length):('Season '+curSeason))+' &middot; <b>'+fmtN(cur.nGuess)+'</b> guesses.';
-  renderHero(cur);renderGrid(cur);}
+  renderHero(cur);renderGrid(cur);renderPlayerPanel();}
 
 // season buttons
 var sseg=document.getElementById('season');
+function syncSeasonButtons(){[].forEach.call(sseg.children,function(x){x.setAttribute('aria-pressed',String((x.dataset.s==='all'?null:+x.dataset.s)===curSeason));});}
 sseg.innerHTML='<button data-s="all" aria-pressed="true">All</button>'+seasons.map(function(s){return'<button data-s="'+s+'">S'+s+'</button>';}).join('');
 sseg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;curSeason=b.dataset.s==='all'?null:+b.dataset.s;
-  [].forEach.call(sseg.children,function(x){x.setAttribute('aria-pressed',String(x===b));});rebuild();});
+  syncSeasonButtons();setURL();rebuild();});
 document.getElementById('unit').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;unit=b.dataset.u;
   [].forEach.call(this.children,function(x){x.setAttribute('aria-pressed',String(x===b));});renderAll();});
 
+// explorer wiring
+buildExplorer();
+var pq=document.getElementById('pq');
+pq.addEventListener('input',function(){var v=pq.value.trim();document.getElementById('pclear').hidden=!v;
+  if(v.toLowerCase() in nameIdx)selectPlayer(v,false);});
+pq.addEventListener('keydown',function(e){if(e.key!=='Enter')return;var v=pq.value.trim().toLowerCase();
+  if(v in nameIdx){selectPlayer(pq.value.trim(),false);return;}
+  for(var k in nameIdx){if(k.indexOf(v)===0&&v){selectPlayer(players[nameIdx[k]],false);return;}}});
+document.getElementById('pclear').addEventListener('click',clearPlayer);
+document.addEventListener('click',function(e){var a=e.target.closest('[data-pick]');if(!a)return;e.preventDefault();selectPlayer(a.getAttribute('data-pick'),true);});
+
 document.getElementById('gen').textContent=(GEO.gen?('Regions generated '+GEO.gen+'. '):'')+(meta.generated?('Data '+meta.generated+'.'):'');
+
+// boot: apply URL state
+var wantPlayer=readURL();
+syncSeasonButtons();
 rebuild();
+if(wantPlayer)selectPlayer(wantPlayer,false);
 })();
 </script>
 </body>
