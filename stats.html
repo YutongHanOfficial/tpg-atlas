@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Travel Pics Stats</title>
-<meta name="description" content="Every stat from World TPG — the countries and regions the game has visited, where guesses land by country and subdivision, accuracy, rounds, seasons, and a per-player explorer across rounds 1-340.">
+<meta name="description" content="Every stat from World TPG — a coverage map of countries targeted and guessed in, where guesses land by country and subdivision (and who the visitors were), accuracy, rounds, seasons, and a per-player explorer across rounds 1-340.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
@@ -26,7 +26,7 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:13px;-webkit-font-smoothing:antialiased}
 .app{display:flex;flex-direction:column;min-height:100%}
 .gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-header{background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:6}
+header{background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:12}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px 14px;flex-wrap:wrap;padding-block:11px}
 .brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .brand h1{font-family:var(--disp);margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em}
@@ -68,6 +68,10 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .bar.b2 .fill{background:linear-gradient(90deg,#4a7fe0,#67b0e8)}
 .bar .val{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
 .bar:hover .lab{color:#fff}
+.bar.clk{cursor:pointer}
+.bar.clk .lab::after{content:"›";color:var(--faint);margin-left:5px;font-weight:700}
+.bar.clk:hover .track{outline:1px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:1px}
+.bar.clk:hover .lab::after{color:var(--blue-ink)}
 .morerow{margin-top:11px}
 .morebtn{border:1px solid var(--line);background:var(--panel-2);color:var(--muted);font:inherit;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer;transition:all .14s var(--ease)}
 .morebtn:hover{color:var(--ink);border-color:var(--faint)}
@@ -110,14 +114,38 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .stbl .mb{position:relative;height:7px;background:var(--panel-2);border-radius:4px;overflow:hidden;min-width:60px;margin-top:4px}
 .stbl .mb i{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:4px}
 
-/* player explorer */
+/* coverage map */
+.maptop{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin-bottom:11px}
+.maptop .cap{margin:0}
+.mapwrap{position:relative;background:linear-gradient(180deg,#0a111c,#0b1320);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mapwrap svg{display:block;width:100%;height:auto}
+.mapwrap path{stroke:#0a0f18;stroke-width:.15;stroke-linejoin:round;cursor:pointer;transition:fill .18s var(--ease)}
+.mapwrap path:hover{stroke:var(--ink);stroke-width:.5}
+.mapwrap circle{stroke:#0a0f18;stroke-width:.25;cursor:pointer;transition:fill .18s var(--ease)}
+.maplegend{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--faint);flex-wrap:wrap}
+.maplegend .ramp{height:9px;width:140px;border-radius:5px;border:1px solid var(--line)}
+.maplegend b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.maplegend .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue);vertical-align:middle;margin-right:4px}
+
+/* player explorer + custom search combobox */
 .explorer{border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}
-.psearch{display:flex;gap:8px;align-items:center;margin:4px 0 12px;max-width:460px}
-.psearch input{flex:1;min-width:0;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;color:var(--ink);font:inherit;font-size:13.5px;padding:10px 13px}
-.psearch input::placeholder{color:var(--faint)}
-.psearch input:focus{border-color:transparent}
-.psearch .pbtn{border:1px solid var(--line);background:var(--panel-2);color:var(--muted);font:inherit;font-weight:600;padding:9px 13px;border-radius:9px;cursor:pointer;white-space:nowrap}
-.psearch .pbtn:hover{color:var(--ink);border-color:var(--faint)}
+.combo{position:relative;max-width:470px;margin:4px 0 12px}
+.combo-in{display:flex;gap:8px;align-items:center}
+.combo input{flex:1;min-width:0;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-size:13.5px;padding:11px 14px 11px 36px}
+.combo input::placeholder{color:var(--faint)}
+.combo input:focus{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.combo .mag{position:absolute;left:12px;top:13px;color:var(--faint);pointer-events:none;font-size:14px}
+.combo .pbtn{border:1px solid var(--line);background:var(--panel-2);color:var(--muted);font:inherit;font-weight:600;padding:10px 13px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.combo .pbtn:hover{color:var(--ink);border-color:var(--faint)}
+.menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow);max-height:330px;overflow:auto;padding:5px}
+.menu .mhead{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);font-weight:700;padding:8px 9px 5px}
+.crow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.crow .cn{font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .cn mark{background:transparent;color:var(--accent-ink);font-weight:800}
+.crow .cx{font-size:11.5px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+.crow.on,.crow:hover{background:var(--panel-2)}
+.crow.on{outline:1px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:-1px}
+.menu .none{padding:11px 10px;color:var(--muted);font-size:12.5px}
 .pquick{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
 .pquick .qlab{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);font-weight:700;margin-right:2px}
 .q{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12px;color:var(--muted);cursor:pointer;font-family:inherit;transition:all .12s var(--ease)}
@@ -139,13 +167,26 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .pt .x a{color:var(--blue-ink);text-decoration:none}
 .pcols{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px;margin-top:4px}
 .pcols .col{min-width:0}
-.pnote{color:var(--faint);font-size:12px;margin-top:10px}
 .pempty{color:var(--muted);font-size:13px;padding:6px 0 2px}
+
+/* visitor drill-down popover */
+.vpop{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);width:300px;max-width:calc(100vw - 24px);max-height:62vh;overflow:auto;padding:13px 14px}
+.vpop h4{font-family:var(--disp);font-size:14.5px;font-weight:800;margin:0 6px 2px 0;line-height:1.2}
+.vpop .vsub{color:var(--faint);font-size:11.5px;margin-bottom:9px}
+.vpop .vrow{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+.vpop .vrow:first-of-type{border-top:0}
+.vpop .vrow a{color:var(--ink);text-decoration:none;font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vpop .vrow a:hover{color:var(--accent-ink)}
+.vpop .vrow .vc{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vpop .vrow .vc small{color:var(--faint)}
+.vpop .vclose{position:absolute;top:9px;right:10px;border:0;background:transparent;color:var(--faint);font-size:17px;cursor:pointer;line-height:1;padding:2px}
+.vpop .vclose:hover{color:var(--ink)}
+.vpop .vmore{color:var(--faint);font-size:11.5px;margin-top:9px}
 
 .foot{color:var(--faint);font-size:12px;padding:18px 0 8px;border-top:1px solid var(--line);margin-top:22px}
 .foot a{color:var(--muted)}
 
-.tip{position:fixed;pointer-events:none;z-index:40;background:var(--panel);border:1px solid var(--line);border-radius:var(--r1);box-shadow:var(--shadow);padding:8px 10px;max-width:250px;font-size:12.5px;opacity:0;transition:opacity .08s;color:var(--ink)}
+.tip{position:fixed;pointer-events:none;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:var(--r1);box-shadow:var(--shadow);padding:8px 10px;max-width:260px;font-size:12.5px;opacity:0;transition:opacity .08s;color:var(--ink)}
 .tip.show{opacity:1}
 .tip b{color:var(--accent-ink)}
 .tip .d{color:var(--muted)}
@@ -180,30 +221,34 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
     <section class="card wide explorer" id="explorer">
       <h2>Player explorer</h2>
       <div class="cap" id="expCap">Search any player to see their accuracy, how they finish, and where their guesses land.</div>
-      <div class="psearch">
-        <input id="pq" list="plist" placeholder="Type a player name&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search players">
-        <datalist id="plist"></datalist>
-        <button class="pbtn" id="pclear" hidden>Clear</button>
+      <div class="combo" id="combo">
+        <div class="combo-in">
+          <span class="mag" aria-hidden="true">&#9906;</span>
+          <input id="pq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="menu" placeholder="Search a player&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search players">
+          <button class="pbtn" id="pclear" hidden>Clear</button>
+        </div>
+        <div class="menu" id="menu" role="listbox" aria-label="Players" hidden></div>
       </div>
       <div class="pquick" id="pquick"></div>
       <div id="playerPanel" hidden></div>
     </section>
     <div class="grid" id="grid"></div>
-    <div class="foot">Countries and regions come from matching coordinates to the nearest place (GeoNames) — round targets exactly within their country, guesses to their nearest populated place's country and first-level subdivision. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>. <span id="gen"></span></div>
+    <div class="foot">Countries and regions come from matching coordinates to the nearest place (GeoNames). Round targets resolve within their own country; guesses resolve to their nearest populated place's country and first-level subdivision, which can differ from the true side of a border. Map outlines &copy; <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>. <span id="gen"></span></div>
   </main>
 </div>
 
 <script>document.write('<script src="ver.js?cb='+Date.now()+'" charset="utf-8"><\/script>');</script>
 <script>document.write('<script src="points.js?v='+(window.__pv||'0')+'" charset="utf-8"><\/script>');</script>
-<script src="stats_geo.js" charset="utf-8"></script>
+<script>document.write('<script src="stats_geo.js?v='+(window.__pv||'0')+'" charset="utf-8"><\/script>');</script>
+<script src="world.js" charset="utf-8"></script>
 <script>
 (function(){
 "use strict";
-var D=window.TPG,GEO=window.TPG_GEO||{cont:{},sub:{},subCc:{}};
+var D=window.TPG,GEO=window.TPG_GEO||{cont:{},sub:{},subCc:{}},WORLD=(window.TPG_WORLD&&window.TPG_WORLD.c)||[];
 if(!D){document.getElementById('sub').textContent='Could not load data. Please refresh.';return;}
 var P=D.pts,countries=D.countries,players=D.players,roundN=D.roundN,truth=D.truth,meta=D.meta;
 var MI=0.621371,N=P.length,cont=GEO.cont||{};
-var unit='mi',curSeason=null,curPlayer=null;
+var unit='mi',curSeason=null,curPlayer=null,mapMode='guesses';
 function conv(km){return unit==='mi'?km*MI:km;}
 function fmtN(n){return Math.round(n).toLocaleString('en-US');}
 function fmt2(n){return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -230,8 +275,18 @@ var gsubN=GEO.gsubN||[""],gsubC=GEO.gsubC||[""],GSUB=null,GN=0;
   if(!s||!w||!n){return;}
   GSUB=new Int32Array(n);var pos=0;
   for(var i=0;i<n;i++){var v=0;for(var c=0;c<w;c++){v=v*64+(AMAP[s.charAt(pos++)]||0);}GSUB[i]=v;}
-  GN=Math.min(n,N); // use only aligned prefix
+  GN=Math.min(n,N);
 })();
+
+// ---- precompute projected country paths (equirectangular; Antarctica already dropped) ----
+var VB_W=360,VB_H=140,LAT_TOP=84; // x=lon+180, y=LAT_TOP-lat
+var wpoly=[],wset=Object.create(null);
+WORLD.forEach(function(c){
+  if(!c.nm)return;
+  var d='';
+  c.g.forEach(function(ring){for(var k=0;k<ring.length;k++){var x=(ring[k][0]+180),y=(LAT_TOP-ring[k][1]);d+=(k?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);}d+='Z';});
+  wpoly.push({nm:c.nm,d:d});wset[c.nm]=1;
+});
 
 // per-round static maps
 var rCountry={},rSeason={},rWater={},rSub={},rSubCc={};
@@ -245,6 +300,14 @@ var seasonStat=seasons.map(function(s){var rs={},pls={},ds=[],g=0;
   for(var k=0;k<N;k++){var p=P[k];if(p[2]!==s)continue;g++;rs[p[4]]=1;pls[p[5]]=1;if(p[3]>=0)ds.push(p[3]);}
   ds.sort(asc);
   return{s:s,rounds:Object.keys(rs).length,guesses:g,players:Object.keys(pls).length,med:median(ds)};});
+
+// per-player quick stats (rounds + median), for the search rows
+var PSTAT={};
+(function(){var tmp={};for(var i=0;i<N;i++){var p=P[i];var o=tmp[p[5]]||(tmp[p[5]]={rs:{},ds:[]});o.rs[p[4]]=1;if(p[3]>=0)o.ds.push(p[3]);}
+  Object.keys(tmp).forEach(function(k){var o=tmp[k];o.ds.sort(asc);PSTAT[k]={rounds:Object.keys(o.rs).length,med:median(o.ds)};});})();
+var nameIdx={};players.forEach(function(nm,i){var k=nm.toLowerCase();if(!(k in nameIdx))nameIdx[k]=i;});
+var byRoundsAll=Object.keys(PSTAT).map(function(k){return+k;}).sort(function(a,b){return PSTAT[b].rounds-PSTAT[a].rounds;});
+var topPlayers=byRoundsAll.slice(0,8);
 
 // aggregate guess locations (country + region + continent), optionally scoped to one player
 function guessAgg(sel,pi){
@@ -290,25 +353,20 @@ function build(){
   allD.sort(asc);
   var medAll=median(allD),meanAll=allD.length?allD.reduce(function(a,b){return a+b;},0)/allD.length:0;
   var rlist=rounds.filter(function(rn){return sel===null||rSeason[rn]===sel;});
-  // target countries
   var cR={},openSea=0;rlist.forEach(function(rn){var ci=rCountry[rn];if(ci)cR[ci]=(cR[ci]||0)+1;else openSea++;});
   var countryList=Object.keys(cR).map(function(ci){return{name:countries[ci],n:cR[ci]};}).sort(byNName);
   var contR={},contC={};rlist.forEach(function(rn){var ci=rCountry[rn];if(!ci)return;var c=cont[countries[ci]];if(c)contR[c]=(contR[c]||0)+1;});
   countryList.forEach(function(c){var ct=cont[c.name];if(ct)contC[ct]=(contC[ct]||0)+1;});
   var contList=Object.keys(contR).map(function(c){return{name:c,n:contR[c],nc:contC[c]||0};}).sort(byN);
-  // target subdivisions
   var sR={},sL={};rlist.forEach(function(rn){var s=rSub[rn];if(!s)return;var cc=rSubCc[rn]||'',key=s+'|'+cc;sR[key]=(sR[key]||0)+1;if(!sL[key]){var ci=rCountry[rn];sL[key]={name:s,country:ci?countries[ci]:''};}});
   var subList=Object.keys(sR).map(function(k){return{name:sL[k].name,country:sL[k].country,n:sR[k]};}).sort(byNName);
   var subCountries={};subList.forEach(function(s){subCountries[s.country]=1;});
-  // rounds
   var roundInfo=rlist.map(function(rn){var ms=(roundMiss[rn]||[]).slice().sort(asc);return{rn:rn,n:roundN[rn]||0,med:ms.length?median(ms):null,ci:rCountry[rn],sub:rSub[rn]};});
   var byPart=roundInfo.filter(function(r){return r.n>0;}).sort(function(a,b){return b.n-a.n;});
   var byHard=roundInfo.filter(function(r){return r.med!=null&&r.n>=20;}).sort(function(a,b){return b.med-a.med;});
-  // players
   var MINMED=Math.max(5,Math.min(30,Math.round(rlist.length*0.4)));
   var mostRounds=topK(perN),mostWins=topK(perW),bestMed={pl:null,med:1e9};
   Object.keys(pmed).forEach(function(pl){var a=pmed[pl];if(a.length<MINMED)return;a.sort(asc);var m=median(a);if(m<bestMed.med)bestMed={pl:+pl,med:m};});
-  // where guesses land (country + region + continent)
   var ga=guessAgg(sel,null);
   var gRegionCountries={};ga.regions.forEach(function(r){gRegionCountries[r.country]=1;});
   return{sel:sel,allD:allD,medAll:medAll,meanAll:meanAll,bull:bull,closest:closest,
@@ -331,8 +389,9 @@ function wireTips(root){root.querySelectorAll('[data-tip]').forEach(function(el)
 function tile(n,k,x){return'<div class="tile"><div class="n">'+n+'</div><div class="k">'+k+'</div>'+(x?'<div class="x">'+x+'</div>':'')+'</div>';}
 function ptile(n,k,x){return'<div class="pt"><div class="n">'+n+'</div><div class="k">'+k+'</div>'+(x?'<div class="x">'+x+'</div>':'')+'</div>';}
 function barList(rows,max,cls,opt){opt=opt||{};var html='<div class="bars">';
-  rows.forEach(function(r,idx){var w=max?(r.n/max*100):0;
-    html+='<div class="bar'+(cls?' '+cls:'')+'" data-tip="'+esc(r.tip)+'"'+(idx>=(opt.initial||rows.length)?' data-extra="1" hidden':'')+'>'+
+  rows.forEach(function(r,idx){var w=max?(r.n/max*100):0;var clk=r.vk?' clk':'';
+    var dv=r.vk?(' data-vk="'+esc(r.vk)+'" data-vkind="'+esc(r.vkind||'')+'"'+(r.vcountry?(' data-vcountry="'+esc(r.vcountry)+'"'):'')):'';
+    html+='<div class="bar'+(cls?' '+cls:'')+clk+'" data-tip="'+esc(r.tip)+'"'+dv+(idx>=(opt.initial||rows.length)?' data-extra="1" hidden':'')+'>'+
       '<div class="lab">'+esc(r.label)+'</div><div class="track"><div class="fill" style="width:'+w.toFixed(1)+'%"></div></div>'+
       '<div class="val">'+fmtN(r.n)+'</div></div>';});
   html+='</div>';
@@ -360,6 +419,73 @@ function histoHTML(ds){
 }
 function threshChips(ds){var ths=[1,10,50,100,500,1000];return ths.map(function(t){var c=0;for(var i=0;i<ds.length;i++)if(conv(ds[i])<t)c++;return'<span class="pchip">within '+t+' '+unit+' <b>'+fmt2(pct(c,ds.length))+'%</b></span>';}).join('');}
 
+// ---- coverage map ----
+function mapData(mode,sel){
+  var count=Object.create(null),sll=Object.create(null);
+  function add(c,lon,lat){count[c]=(count[c]||0)+1;if(!wset[c]){var s=sll[c]||(sll[c]=[0,0,0]);s[0]+=lon;s[1]+=lat;s[2]++;}}
+  if(mode==='guesses'){
+    if(GSUB)for(var i=0;i<GN;i++){var p=P[i];if(sel!==null&&p[2]!==sel)continue;var c=gsubC[GSUB[i]];if(c)add(c,p[1],p[0]);}
+  }else{
+    truth.forEach(function(t){if(sel!==null&&t[3]!==sel)return;var ci=t[4];if(!ci)return;add(countries[ci],t[1],t[0]);});
+  }
+  return{count:count,sll:sll};
+}
+function renderMap(){
+  var host=document.getElementById('mapBox');if(!host)return;
+  var md=mapData(mapMode,curSeason),count=md.count,sll=md.sll;
+  var names=Object.keys(count),mx=1;names.forEach(function(k){if(count[k]>mx)mx=count[k];});
+  var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
+  function fill(n,minT){if(!n)return'#131c2b';var t=(minT||0)+(1-(minT||0))*(Math.log(n+1)/Math.log(mx+1));return'rgb('+Math.round(base[0]+(full[0]-base[0])*t)+','+Math.round(base[1]+(full[1]-base[1])*t)+','+Math.round(base[2]+(full[2]-base[2])*t)+')';}
+  var svg='<svg viewBox="0 0 '+VB_W+' '+VB_H+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World coverage map">';
+  wpoly.forEach(function(c){var n=count[c.nm]||0;svg+='<path d="'+c.d+'" fill="'+fill(n,0.16)+'" data-c="'+esc(c.nm)+'"></path>';});
+  var dots=Object.keys(sll);
+  dots.forEach(function(nm){var s=sll[nm];if(!s[2])return;var lon=s[0]/s[2],lat=s[1]/s[2],n=count[nm]||0;
+    var r=Math.max(0.8,Math.min(3.0,0.6+Math.log(n+1)*0.45));
+    svg+='<circle cx="'+(lon+180).toFixed(1)+'" cy="'+(LAT_TOP-lat).toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+fill(n,0.55)+'" data-c="'+esc(nm)+'"></circle>';});
+  svg+='</svg>';host.innerHTML=svg;
+  // caption, legend, note
+  var litCount=names.length;
+  document.getElementById('mapCap').innerHTML=mapMode==='guesses'
+    ?('Countries <b>players have guessed in</b> — <b>'+litCount+'</b> lit'+(curSeason!==null?' this season':'')+'. Brighter = more guesses. Click a country to see who guessed there.')
+    :('Countries the game has <b>targeted</b> — <b>'+litCount+'</b> lit'+(curSeason!==null?' this season':'')+'. Brighter = more rounds. Click a country for its rounds.');
+  document.getElementById('mapLegend').innerHTML='<span>fewer</span><span class="ramp" style="background:linear-gradient(90deg,'+fill(1,0.16)+','+fill(mx,0.16)+')"></span><span>more</span> &middot; <b>'+fmtN(mx)+'</b> max'+
+    (dots.length?(' &middot; <span class="dot"></span> small territories shown as dots'):'');
+  host.onmousemove=function(e){var el=e.target.closest('[data-c]');if(!el){hideTip();return;}var c=el.getAttribute('data-c'),n=count[c]||0;
+    var body=n?(fmtN(n)+(mapMode==='guesses'?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(mapMode==='guesses'?'visitors':'rounds')+'</span>'):('no '+(mapMode==='guesses'?'guesses':'rounds')+(curSeason!==null?' this season':''));
+    showTip('<b>'+esc(c)+'</b><div class="d">'+body+'</div>',e.clientX,e.clientY);};
+  host.onmouseleave=hideTip;
+}
+
+// ---- visitor / rounds drill-down popover ----
+var vpop=null;
+function closeVPop(){if(vpop){vpop.remove();vpop=null;document.removeEventListener('keydown',vpopEsc);}}
+function vpopEsc(e){if(e.key==='Escape')closeVPop();}
+function placeVPop(x,y){var w=vpop.offsetWidth,h=vpop.offsetHeight;
+  vpop.style.left=Math.max(12,Math.min(innerWidth-w-12,x-w/2))+'px';
+  vpop.style.top=Math.max(12,Math.min(innerHeight-h-12,y+16))+'px';}
+function openVPop(html,x,y){closeVPop();vpop=document.createElement('div');vpop.className='vpop';vpop.innerHTML='<button class="vclose" aria-label="Close">&times;</button>'+html;
+  document.body.appendChild(vpop);placeVPop(x,y);vpop.querySelector('.vclose').addEventListener('click',closeVPop);document.addEventListener('keydown',vpopEsc);}
+function showVisitors(title,predicate,x,y){
+  if(!GSUB)return;
+  var t=Object.create(null),tot=0;
+  for(var i=0;i<GN;i++){var p=P[i];if(curSeason!==null&&p[2]!==curSeason)continue;if(!predicate(i,p))continue;t[p[5]]=(t[p[5]]||0)+1;tot++;}
+  if(!tot)return;
+  var arr=Object.keys(t).map(function(k){return{i:+k,n:t[k]};}).sort(function(a,b){return b.n-a.n||players[a.i].localeCompare(players[b.i]);});
+  var top=arr.slice(0,15);
+  var h='<h4>'+esc(title)+'</h4><div class="vsub">'+fmtN(tot)+' guess'+(tot===1?'':'es')+' from <b style="color:var(--muted)">'+fmtN(arr.length)+'</b> player'+(arr.length===1?'':'s')+(curSeason!==null?(' &middot; Season '+curSeason):'')+'</div>';
+  h+=top.map(function(o){return'<div class="vrow"><a href="#" data-pick="'+esc(players[o.i])+'">'+esc(players[o.i])+'</a><span class="vc">'+fmtN(o.n)+' <small>('+fmt2(pct(o.n,tot))+'%)</small></span></div>';}).join('');
+  if(arr.length>top.length)h+='<div class="vmore">+ '+fmtN(arr.length-top.length)+' more player'+(arr.length-top.length===1?'':'s')+'</div>';
+  openVPop(h,x,y);
+}
+function showRounds(country,x,y){
+  var rs=[];truth.forEach(function(t){if(curSeason!==null&&t[3]!==curSeason)return;if(!t[4]||countries[t[4]]!==country)return;rs.push({rn:t[2],sub:rSub[t[2]],n:roundN[t[2]]||0});});
+  if(!rs.length)return;rs.sort(function(a,b){return a.rn-b.rn;});
+  var h='<h4>'+esc(country)+'</h4><div class="vsub">'+fmtN(rs.length)+' round'+(rs.length===1?'':'s')+' targeted here'+(curSeason!==null?(' &middot; Season '+curSeason):'')+'</div>';
+  h+=rs.slice(0,20).map(function(r){return'<div class="vrow"><a href="./?round='+r.rn+'">R'+r.rn+(r.sub?(' &middot; '+esc(r.sub)):'')+' ↗</a><span class="vc">'+fmtN(r.n)+' <small>guesses</small></span></div>';}).join('');
+  if(rs.length>20)h+='<div class="vmore">+ '+fmtN(rs.length-20)+' more</div>';
+  openVPop(h,x,y);
+}
+
 // ---- render aggregate sections ----
 function renderHero(d){
   document.getElementById('hero').innerHTML=[
@@ -376,33 +502,38 @@ function renderHero(d){
 function renderGrid(d){
   var g=document.getElementById('grid'),h='';
   var landRounds=d.countryList.reduce(function(a,b){return a+b.n;},0);
+  // coverage map
+  h+='<section class="card wide" id="cMap"><h2>Coverage map</h2>'+
+     '<div class="maptop"><div class="seg sm" role="group" aria-label="Map mode">'+
+       '<button data-mapmode="targets" aria-pressed="'+(mapMode==='targets')+'">Targets</button>'+
+       '<button data-mapmode="guesses" aria-pressed="'+(mapMode==='guesses')+'">Guesses</button></div>'+
+       '<span class="cap" id="mapCap"></span></div>'+
+     '<div class="mapwrap" id="mapBox"></div><div class="maplegend" id="mapLegend"></div></section>';
   // targets: countries
   h+='<section class="card wide" id="cCountries"><h2>Countries the game has visited</h2>'+
      '<div class="cap"><b>'+d.countryList.length+'</b> countries targeted across '+fmtN(landRounds)+' rounds'+(d.openSea?(' &middot; <b>'+d.openSea+'</b> more out at open sea'):'')+'.</div>'+
      barList(d.countryList.map(function(c){return{label:c.name,n:c.n,tip:'<b>'+esc(c.name)+'</b><div class="d">targeted '+c.n+' time'+(c.n===1?'':'s')+'</div>'};}),d.countryList[0]?d.countryList[0].n:1,'',{initial:12})+'</section>';
-  // targets: continent + subdivisions
   var ctot=d.contList.reduce(function(a,b){return a+b.n;},0);
   h+='<section class="card" id="cCont"><h2>By continent</h2><div class="cap">Rounds played on each continent.</div>'+continentBlock(d.contList,ctot)+'</section>';
   h+='<section class="card" id="cSub"><h2>First-level subdivisions targeted</h2>'+
      '<div class="cap"><b>'+d.subList.length+'</b> distinct regions across <b>'+Object.keys(d.subCountries).length+'</b> countries.</div>'+
      barList(d.subList.map(function(s){return{label:s.name,n:s.n,tip:'<b>'+esc(s.name)+'</b><div class="d">'+esc(s.country)+' &middot; '+s.n+' round'+(s.n===1?'':'s')+'</div>'};}),d.subList[0]?d.subList[0].n:1,'',{initial:12})+'</section>';
-  // submissions: where guesses land — countries
+  // where guesses land — by country (clickable -> visitors)
   h+='<section class="card wide" id="cGuess"><h2>Where guesses land &middot; by country</h2>'+
-     '<div class="cap">Every one of '+fmtN(d.glTot)+' guesses, placed in a country &middot; people have guessed in <b>'+d.glList.length+'</b> countries'+(d.glOcean?(' ('+fmtN(d.glOcean)+' out at sea/remote)'):'')+'.</div>'+
-     barList(d.glList.map(function(c){return{label:c.name,n:c.n,tip:'<b>'+esc(c.name)+'</b><div class="d">'+fmtN(c.n)+' guesses &middot; '+fmt2(pct(c.n,d.glTot))+'%</div>'};}),d.glList[0]?d.glList[0].n:1,'b2',{initial:12})+
+     '<div class="cap">Every one of '+fmtN(d.glTot)+' guesses, placed in a country &middot; people have guessed in <b>'+d.glList.length+'</b> countries'+(d.glOcean?(' ('+fmtN(d.glOcean)+' out at sea/remote)'):'')+'. Click a bar to see who guessed there.</div>'+
+     barList(d.glList.map(function(c){return{label:c.name,n:c.n,vk:c.name,vkind:'country',tip:'<b>'+esc(c.name)+'</b><div class="d">'+fmtN(c.n)+' guesses &middot; '+fmt2(pct(c.n,d.glTot))+'% &middot; <span style="color:var(--faint)">click for visitors</span></div>'};}),d.glList[0]?d.glList[0].n:1,'b2',{initial:12})+
      '<div class="subhead">Guesses by continent</div>'+continentBlock(d.glContList,d.glTot)+'</section>';
-  // submissions: where guesses land — subdivisions
+  // where guesses land — by subdivision (clickable -> visitors)
   h+='<section class="card wide" id="cGuessSub"><h2>Where guesses land &middot; by first-level subdivision</h2>'+
-     '<div class="cap">The regions guesses fall in — <b>'+fmtN(d.gRegions.length)+'</b> subdivisions across <b>'+Object.keys(d.gRegionCountries).length+'</b> countries.</div>'+
-     barList(d.gRegions.map(function(s){return{label:s.name,n:s.n,tip:'<b>'+esc(s.name)+'</b><div class="d">'+esc(s.country)+' &middot; '+fmtN(s.n)+' guesses &middot; '+fmt2(pct(s.n,d.glTot))+'%</div>'};}),d.gRegions[0]?d.gRegions[0].n:1,'b2',{initial:12})+'</section>';
+     '<div class="cap">The regions guesses fall in — <b>'+fmtN(d.gRegions.length)+'</b> subdivisions across <b>'+Object.keys(d.gRegionCountries).length+'</b> countries. Click a bar to see who guessed there.</div>'+
+     barList(d.gRegions.map(function(s){return{label:s.name,n:s.n,vk:s.name,vkind:'region',vcountry:s.country,tip:'<b>'+esc(s.name)+'</b><div class="d">'+esc(s.country)+' &middot; '+fmtN(s.n)+' guesses &middot; '+fmt2(pct(s.n,d.glTot))+'% &middot; <span style="color:var(--faint)">click for visitors</span></div>'};}),d.gRegions[0]?d.gRegions[0].n:1,'b2',{initial:12})+'</section>';
   // accuracy
   h+='<section class="card wide" id="cAcc"><h2>How close do people get?</h2><div class="cap" id="accCap"></div><div id="histoWrap"></div><div class="chips" id="accChips"></div></section>';
-  // rounds + players
   h+='<section class="card" id="cRounds"><h2>Rounds</h2><div class="cap">Participation and difficulty.</div><div class="supers" id="roundSupers"></div></section>';
   h+='<section class="card" id="cPlayers"><h2>Players</h2><div class="cap">Superlatives &middot; click a name to open them above, or see the <a href="leaderboard" style="color:var(--accent-ink);text-decoration:none">leaderboard</a>.</div><div class="supers" id="playerSupers"></div></section>';
-  // seasons
   h+='<section class="card wide" id="cSeasons"><h2>Season by season</h2><div class="cap">All '+seasons.length+' seasons'+(d.sel!==null?' &middot; Season '+d.sel+' is highlighted':'')+'.</div><div style="overflow-x:auto"><table class="stbl" id="seasonTbl"></table></div></section>';
   g.innerHTML=h;
+  renderMap();
   wireMore(document.getElementById('cCountries'));
   wireMore(document.getElementById('cSub'));
   wireMore(document.getElementById('cGuess'));
@@ -442,15 +573,7 @@ function renderSeasons(d){
   h+='</tbody>';document.getElementById('seasonTbl').innerHTML=h;
 }
 
-// ---- player explorer ----
-var nameIdx={};players.forEach(function(nm,i){var k=nm.toLowerCase();if(!(k in nameIdx))nameIdx[k]=i;});
-var topPlayers=(function(){var pr={};for(var i=0;i<N;i++){var p=P[i];(pr[p[5]]||(pr[p[5]]={}))[p[4]]=1;}
-  return Object.keys(pr).map(function(k){return{i:+k,n:Object.keys(pr[k]).length};}).sort(function(a,b){return b.n-a.n;}).slice(0,8);})();
-function buildExplorer(){
-  document.getElementById('plist').innerHTML=players.map(function(nm){return'<option value="'+esc(nm)+'">';}).join('');
-  document.getElementById('pquick').innerHTML='<span class="qlab">Try</span>'+topPlayers.map(function(t){
-    return'<button class="q" data-pick="'+esc(players[t.i])+'"><b>'+esc(players[t.i])+'</b> <small>'+t.n+' rounds</small></button>';}).join('');
-}
+// ---- player explorer panel ----
 function seasonLabel(){return curSeason===null?'all seasons':('Season '+curSeason);}
 function renderPlayerPanel(){
   var el=document.getElementById('playerPanel'),quick=document.getElementById('pquick'),cap=document.getElementById('expCap');
@@ -462,15 +585,12 @@ function renderPlayerPanel(){
   if(!s.n){el.innerHTML='<div class="phead"><h3>'+esc(name)+'</h3><div class="pmeta">no guesses in '+seasonLabel()+'</div></div>'+
     '<div class="pempty">This player has no finalized guesses in '+seasonLabel()+'. Switch the season filter to <b>All</b> to see their full record.</div>';return;}
   var ga=guessAgg(curSeason,pi);
-  var fieldMed=cur?cur.medAll:0; // cur holds the field median for the current season
-  var rel='';
+  var fieldMed=cur?cur.medAll:0,rel='';
   if(fieldMed&&s.med){var diff=pct(fieldMed-s.med,fieldMed);rel=diff>=0?('<b>'+fmt2(Math.abs(diff))+'%</b> closer than the field'):('<b>'+fmt2(Math.abs(diff))+'%</b> farther than the field');}
-  var bestRoundLink=s.best.rn!=null?' &middot; <a href="./?round='+s.best.rn+'">R'+s.best.rn+' ↗</a>':'';
   var h='';
   h+='<div class="phead"><h3>'+esc(name)+'</h3>'+
      '<div class="pmeta">'+seasonLabel()+' &middot; median miss <b>'+fmtD(s.med)+'</b>'+(rel?(' &middot; '+rel):'')+'</div>'+
      '<div class="pmap"><a href="'+playerMapLink(name)+'">View guesses on the map ↗</a></div></div>';
-  // tiles
   h+='<div class="ptiles">'+[
     ptile(fmtN(s.n),'Guesses'),
     ptile(fmtN(s.rounds),'Rounds played'),
@@ -481,7 +601,6 @@ function renderPlayerPanel(){
     ptile(fmtN(s.wins),'Round wins','1st place'),
     ptile(fmtN(s.t10),'Top-10 finishes')
   ].join('')+'</div>';
-  // rank chips
   h+='<div class="chips rankchips">'+
     '<span class="pchip win">🥇 wins <b>'+fmtN(s.wins)+'</b> ('+fmt2(pct(s.wins,s.nrank))+'%)</span>'+
     '<span class="pchip">top 3 <b>'+fmtN(s.t3)+'</b> ('+fmt2(pct(s.t3,s.nrank))+'%)</span>'+
@@ -489,9 +608,7 @@ function renderPlayerPanel(){
     '<span class="pchip">top 50 <b>'+fmtN(s.t50)+'</b> ('+fmt2(pct(s.t50,s.nrank))+'%)</span>'+
     (s.bestRank.r<1/0?('<span class="pchip">best finish <b>#'+fmtN(s.bestRank.r)+'</b>'+(s.bestRank.rn!=null?(' &middot; R'+s.bestRank.rn):'')+'</span>'):'')+
     (s.meanRank?('<span class="pchip">avg finish <b>#'+fmt2(s.meanRank)+'</b></span>'):'')+'</div>';
-  // accuracy histogram
   h+='<div class="subhead">Accuracy — all '+fmtN(s.n)+' guesses</div>'+histoHTML(s.ds)+'<div class="chips">'+threshChips(s.ds)+'</div>';
-  // where they guess
   h+='<div class="subhead">Where '+esc(name)+' guesses</div><div class="pcols">';
   h+='<div class="col" id="pGuessCountry"><div class="cap">By country &middot; <b>'+ga.countries.length+'</b> countries'+(ga.ocean?(' ('+fmtN(ga.ocean)+' at sea/remote)'):'')+'</div>'+
     barList(ga.countries.map(function(c){return{label:c.name,n:c.n,tip:'<b>'+esc(c.name)+'</b><div class="d">'+fmtN(c.n)+' guesses &middot; '+fmt2(pct(c.n,ga.tot))+'%</div>'};}),ga.countries[0]?ga.countries[0].n:1,'b2',{initial:8})+
@@ -499,22 +616,42 @@ function renderPlayerPanel(){
   h+='<div class="col" id="pGuessRegion"><div class="cap">By first-level subdivision &middot; <b>'+ga.regions.length+'</b> regions</div>'+
     barList(ga.regions.map(function(r){return{label:r.name,n:r.n,tip:'<b>'+esc(r.name)+'</b><div class="d">'+esc(r.country)+' &middot; '+fmtN(r.n)+' guesses &middot; '+fmt2(pct(r.n,ga.tot))+'%</div>'};}),ga.regions[0]?ga.regions[0].n:1,'b2',{initial:8})+'</div>';
   h+='</div>';
-  if(!GSUB)h+='<div class="pnote">Guess-location data is being generated — refresh shortly.</div>';
   el.innerHTML=h;
   el.querySelectorAll('#pGuessCountry,#pGuessRegion').forEach(wireMore);
   wireTips(el);
 }
-function selectPlayer(name,scroll){
-  var k=String(name||'').toLowerCase();
-  if(!(k in nameIdx))return false;
-  curPlayer=nameIdx[k];
-  document.getElementById('pq').value=players[curPlayer];
-  document.getElementById('pclear').hidden=false;
-  setURL();renderPlayerPanel();
-  if(scroll)document.getElementById('explorer').scrollIntoView({behavior:'smooth',block:'start'});
-  return true;
+
+// ---- custom search combobox ----
+function buildQuick(){
+  document.getElementById('pquick').innerHTML='<span class="qlab">Try</span>'+topPlayers.map(function(i){
+    return'<button class="q" data-pick="'+esc(players[i])+'"><b>'+esc(players[i])+'</b> <small>'+PSTAT[i].rounds+' rounds</small></button>';}).join('');
 }
-function clearPlayer(){curPlayer=null;var q=document.getElementById('pq');q.value='';document.getElementById('pclear').hidden=true;setURL();renderPlayerPanel();q.focus();}
+function searchPlayers(q){q=(q||'').trim().toLowerCase();
+  if(!q)return byRoundsAll.slice(0,15);
+  var pre=[],sub=[];for(var i=0;i<players.length;i++){var k=players[i].toLowerCase().indexOf(q);if(k===0)pre.push(i);else if(k>0)sub.push(i);}
+  function byR(a,b){return(PSTAT[b]?PSTAT[b].rounds:0)-(PSTAT[a]?PSTAT[a].rounds:0);}
+  pre.sort(byR);sub.sort(byR);return pre.concat(sub).slice(0,40);
+}
+function hl(name,q){q=(q||'').trim();if(!q)return esc(name);var i=name.toLowerCase().indexOf(q.toLowerCase());if(i<0)return esc(name);
+  return esc(name.slice(0,i))+'<mark>'+esc(name.slice(i,i+q.length))+'</mark>'+esc(name.slice(i+q.length));}
+var comboOpen=false,actIdx=-1,curResults=[];
+function renderMenu(){var pq=document.getElementById('pq'),m=document.getElementById('menu'),q=pq.value;
+  curResults=searchPlayers(q);actIdx=-1;
+  if(!curResults.length){m.innerHTML='<div class="none">No player matches &ldquo;'+esc(q.trim())+'&rdquo;.</div>';}
+  else{var head=q.trim()?'':'<div class="mhead">Most rounds played</div>';
+    m.innerHTML=head+curResults.map(function(i,ix){var st=PSTAT[i]||{rounds:0,med:0};
+      return'<div class="crow" role="option" data-i="'+i+'" id="opt'+ix+'"><span class="cn">'+hl(players[i],q)+'</span><span class="cx">'+fmtN(st.rounds)+' rounds &middot; '+fmtD(st.med)+'</span></div>';}).join('');}
+  m.hidden=false;comboOpen=true;pq.setAttribute('aria-expanded','true');
+}
+function closeMenu(){var m=document.getElementById('menu');m.hidden=true;comboOpen=false;actIdx=-1;
+  document.getElementById('pq').setAttribute('aria-expanded','false');document.getElementById('pq').removeAttribute('aria-activedescendant');}
+function setActive(ix){var rows=document.getElementById('menu').querySelectorAll('.crow');if(!rows.length)return;
+  actIdx=(ix+rows.length)%rows.length;rows.forEach(function(r,j){r.classList.toggle('on',j===actIdx);});
+  var r=rows[actIdx];if(r){r.scrollIntoView({block:'nearest'});document.getElementById('pq').setAttribute('aria-activedescendant',r.id);}}
+function pickPlayer(i){curPlayer=i;var pq=document.getElementById('pq');pq.value=players[i];document.getElementById('pclear').hidden=false;closeMenu();setURL();renderPlayerPanel();}
+function selectPlayer(name,scroll){var k=String(name||'').toLowerCase();if(!(k in nameIdx))return false;pickPlayer(nameIdx[k]);
+  if(scroll)document.getElementById('explorer').scrollIntoView({behavior:'smooth',block:'start'});return true;}
+function clearPlayer(){curPlayer=null;var pq=document.getElementById('pq');pq.value='';document.getElementById('pclear').hidden=true;closeMenu();setURL();renderPlayerPanel();pq.focus();}
 
 // ---- URL state (shareable) ----
 function setURL(){var p=new URLSearchParams();
@@ -532,7 +669,6 @@ function renderAll(){
   document.getElementById('sub').innerHTML=(curSeason===null?('Every stat from World TPG &middot; rounds 1–'+rounds.length):('Season '+curSeason))+' &middot; <b>'+fmtN(cur.nGuess)+'</b> guesses.';
   renderHero(cur);renderGrid(cur);renderPlayerPanel();}
 
-// season buttons
 var sseg=document.getElementById('season');
 function syncSeasonButtons(){[].forEach.call(sseg.children,function(x){x.setAttribute('aria-pressed',String((x.dataset.s==='all'?null:+x.dataset.s)===curSeason));});}
 sseg.innerHTML='<button data-s="all" aria-pressed="true">All</button>'+seasons.map(function(s){return'<button data-s="'+s+'">S'+s+'</button>';}).join('');
@@ -541,20 +677,43 @@ sseg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b
 document.getElementById('unit').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;unit=b.dataset.u;
   [].forEach.call(this.children,function(x){x.setAttribute('aria-pressed',String(x===b));});renderAll();});
 
-// explorer wiring
-buildExplorer();
+// explorer + combobox wiring
+buildQuick();
 var pq=document.getElementById('pq');
-pq.addEventListener('input',function(){var v=pq.value.trim();document.getElementById('pclear').hidden=!v;
-  if(v.toLowerCase() in nameIdx)selectPlayer(v,false);});
-pq.addEventListener('keydown',function(e){if(e.key!=='Enter')return;var v=pq.value.trim().toLowerCase();
-  if(v in nameIdx){selectPlayer(pq.value.trim(),false);return;}
-  for(var k in nameIdx){if(k.indexOf(v)===0&&v){selectPlayer(players[nameIdx[k]],false);return;}}});
+pq.addEventListener('focus',renderMenu);
+pq.addEventListener('input',function(){document.getElementById('pclear').hidden=!pq.value;renderMenu();});
+pq.addEventListener('keydown',function(e){
+  if(e.key==='ArrowDown'){e.preventDefault();if(!comboOpen)renderMenu();setActive(actIdx+1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(!comboOpen)renderMenu();setActive(actIdx-1);}
+  else if(e.key==='Enter'){e.preventDefault();
+    if(actIdx>=0&&curResults[actIdx]!=null)pickPlayer(curResults[actIdx]);
+    else{var q=pq.value.trim().toLowerCase();if(q in nameIdx)pickPlayer(nameIdx[q]);else if(curResults.length)pickPlayer(curResults[0]);}}
+  else if(e.key==='Escape'){closeMenu();}});
+document.getElementById('menu').addEventListener('mousedown',function(e){var r=e.target.closest('.crow');if(!r)return;e.preventDefault();pickPlayer(+r.getAttribute('data-i'));});
 document.getElementById('pclear').addEventListener('click',clearPlayer);
-document.addEventListener('click',function(e){var a=e.target.closest('[data-pick]');if(!a)return;e.preventDefault();selectPlayer(a.getAttribute('data-pick'),true);});
+document.addEventListener('mousedown',function(e){if(!e.target.closest('#combo'))closeMenu();});
+
+// global clicks: player links, map-mode toggle, bar drill-downs
+document.addEventListener('click',function(e){
+  var pk=e.target.closest('[data-pick]');
+  if(pk){e.preventDefault();closeVPop();selectPlayer(pk.getAttribute('data-pick'),true);return;}
+  var mm=e.target.closest('[data-mapmode]');
+  if(mm){mapMode=mm.getAttribute('data-mapmode');renderMap();return;}
+  var bv=e.target.closest('[data-vk]');
+  if(bv){var kind=bv.getAttribute('data-vkind'),name=bv.getAttribute('data-vk'),country=bv.getAttribute('data-vcountry')||'';
+    if(kind==='country')showVisitors('Who guessed in '+name,function(i){return gsubC[GSUB[i]]===name;},e.clientX,e.clientY);
+    else showVisitors('Who guessed in '+name+(country?(', '+country):''),function(i){var gi=GSUB[i];return gsubN[gi]===name&&gsubC[gi]===country;},e.clientX,e.clientY);
+    return;}
+  var mc=e.target.closest('#mapBox [data-c]');
+  if(mc){var c=mc.getAttribute('data-c');hideTip();
+    if(mapMode==='guesses')showVisitors('Who guessed in '+c,function(i){return gsubC[GSUB[i]]===c;},e.clientX,e.clientY);
+    else showRounds(c,e.clientX,e.clientY);
+    return;}
+  if(vpop&&!e.target.closest('.vpop'))closeVPop();});
+window.addEventListener('resize',function(){if(vpop)closeVPop();});
 
 document.getElementById('gen').textContent=(GEO.gen?('Regions generated '+GEO.gen+'. '):'')+(meta.generated?('Data '+meta.generated+'.'):'');
 
-// boot: apply URL state
 var wantPlayer=readURL();
 syncSeasonButtons();
 rebuild();
