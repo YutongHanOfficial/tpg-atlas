@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Travel Pics Leaderboard</title>
-<meta name="description" content="World TPG leaderboard — how close every player was, overall and for every round (1-340).">
+<meta name="description" content="World TPG leaderboard — how close every player was, overall and for every round.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
@@ -132,6 +132,7 @@ var byRound={};for(i=0;i<N;i++){var rn=P[i][4];(byRound[rn]||(byRound[rn]=[])).p
 var nums=Object.keys(byRound).map(Number).sort(function(a,b){return a-b;}),MAXR=nums[nums.length-1]||340,MINR=nums[0]||1;
 
 var unit='mi',view='players',sortKey='wins',sortDir=-1,query='',minR=10,curRound=MAXR;
+(function(){var rn=document.getElementById('rnum');if(rn){rn.max=MAXR;rn.value=MAXR;}var mr=document.getElementById('minr');if(mr)mr.max=MAXR;})();
 function conv(km){return unit==='mi'?km*MI:km;}
 function fmtN(n){return Math.round(n).toLocaleString('en-US');}
 function fmtD(km){return conv(km).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+unit;}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Travel Pics Atlas</title>
-<meta name="description" content="Every guess ever submitted to World TPG, rounds 1-340, on an interactive map colored by accuracy.">
+<meta name="description" content="Every guess ever submitted to World TPG, on an interactive map colored by accuracy.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
@@ -250,7 +250,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
     </div>
     <div class="tip glass" id="tip" hidden></div>
     <div class="card glass" id="empty" hidden><p>No guesses match these filters.</p><button class="btn" id="clearf">Clear filters</button></div>
-    <div class="overlay" id="loading"><div class="spin"></div><div>Loading 46,667 guesses&hellip;</div></div>
+    <div class="overlay" id="loading"><div class="spin"></div><div>Loading guesses&hellip;</div></div>
   </div>
 </div>
 
@@ -261,7 +261,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 (function(){
 "use strict";
 if(!window.TPG){document.getElementById('loading').innerHTML='<div>Could not load data. Please refresh.</div>';return;}
-var D=window.TPG,P=D.pts,players=D.players,countries=D.countries,roundN=D.roundN,MI=0.621371,RMAX=340,N=P.length;
+var D=window.TPG,P=D.pts,players=D.players,countries=D.countries,roundN=D.roundN,MI=0.621371,RMAX=(roundN&&roundN.length>1?roundN.length-1:340),N=P.length;
 var lowName=players.map(function(n){return n.toLowerCase();});
 var pcount=new Int32Array(players.length);for(var i=0;i<N;i++)pcount[P[i][5]]++;
 var playersByCount=Array.from({length:players.length},function(_,k){return k;}).sort(function(a,b){return pcount[b]-pcount[a];});
@@ -563,6 +563,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeAllPops
 
 // rounds
 var roundsLbl=document.getElementById('roundsLbl'),rmin=document.getElementById('rmin'),rmax=document.getElementById('rmax'),rrfill=document.getElementById('rrfill'),rfrom=document.getElementById('rfrom'),rto=document.getElementById('rto'),rspec=document.getElementById('rspec');
+rmin.max=rmax.max=rfrom.max=rto.max=RMAX;
 function parseSpec(str){var out=[],seen={};function add(r){if(r>=1&&r<=RMAX&&!seen[r]){seen[r]=1;out.push(r);}}
   String(str||'').split(',').forEach(function(tok){tok=tok.trim();if(!tok)return;var m=tok.match(/^(\d+)\s*-\s*(\d+)$/);
     if(m){var a=+m[1],b=+m[2];for(var r=Math.min(a,b);r<=Math.max(a,b);r++)add(r);}else if(/^\d+$/.test(tok))add(+tok);});out.sort(function(a,b){return a-b;});return out;}
