@@ -796,16 +796,21 @@ document.addEventListener('click',function(e){
     if(kind==='country')showVisitors('Who guessed in '+name,function(i){return gsubC[GSUB[i]]===name;},e.clientX,e.clientY);
     else showVisitors('Who guessed in '+name+(country?(', '+country):''),function(i){var gi=GSUB[i];return gsubN[gi]===name&&gsubC[gi]===country;},e.clientX,e.clientY);
     return;}
-  var mc=e.target.closest('#mapBox [data-c]');
-  if(mc){if(_dm)return;var c=mc.getAttribute('data-c');hideTip();
-    if(mapMode==='guesses')showVisitors('Who guessed in '+c,function(i){return gsubC[GSUB[i]]===c;},e.clientX,e.clientY);
-    else showRounds(c,e.clientX,e.clientY);
-    return;}
-  var sr=e.target.closest('#mapBox [data-r]');
-  if(sr){if(_dm)return;var rk=+sr.getAttribute('data-r');hideTip();
-    if(mapMode==='guesses')showVisitors('Who guessed in '+SUB.r[rk-1].nm+', '+SUB.r[rk-1].c,function(i){return i<SGN&&GSUB2[i]===rk;},e.clientX,e.clientY);
-    else showSubRounds(rk,e.clientX,e.clientY);
-    return;}
+  if(e.target.closest('#mapBox')){
+    // setPointerCapture (pan/zoom) can retarget the click to the <svg>, so hit-test
+    // the actual shape under the cursor rather than trusting e.target.
+    var hit=document.elementFromPoint(e.clientX,e.clientY);
+    var mc=hit&&hit.closest&&hit.closest('#mapBox [data-c]');
+    if(mc){if(_dm)return;var c=mc.getAttribute('data-c');hideTip();
+      if(mapMode==='guesses')showVisitors('Who guessed in '+c,function(i){return gsubC[GSUB[i]]===c;},e.clientX,e.clientY);
+      else showRounds(c,e.clientX,e.clientY);
+      return;}
+    var sr=hit&&hit.closest&&hit.closest('#mapBox [data-r]');
+    if(sr){if(_dm)return;var rk=+sr.getAttribute('data-r');hideTip();
+      if(mapMode==='guesses')showVisitors('Who guessed in '+SUB.r[rk-1].nm+', '+SUB.r[rk-1].c,function(i){return i<SGN&&GSUB2[i]===rk;},e.clientX,e.clientY);
+      else showSubRounds(rk,e.clientX,e.clientY);
+      return;}
+  }
   if(vpop&&!e.target.closest('.vpop'))closeVPop();});
 window.addEventListener('resize',function(){if(vpop)closeVPop();});
 
