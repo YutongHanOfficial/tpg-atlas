@@ -20,7 +20,7 @@ NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geoj
 UA = "tpg-atlas-build"
 ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 AMAP = {c: i for i, c in enumerate(ALPHA)}
-EPS = 0.04
+EPS = float(os.environ.get("EPS", "0.025"))
 
 
 def dl(url, dest):
@@ -89,6 +89,19 @@ def simp_ring(ring, eps):
     if s and s[0] == s[-1]:
         s = s[:-1]
     return s if len(s) >= 4 else None
+
+
+def raw_ring(ring):
+    """Unsimplified outline (3dp, de-duped) — used for regions too small to survive DP."""
+    out = []
+    for x, y in ring:
+        xy = [round(float(x), 3), round(float(y), 3)]
+        if out and out[-1] == xy:
+            continue
+        out.append(xy)
+    if len(out) > 1 and out[0] == out[-1]:
+        out.pop()
+    return out if len(out) >= 3 else None
 
 
 def _in_ring(px, py, ring):
@@ -210,12 +223,15 @@ def main():
                 s = simp_ring(ring, EPS)
                 if s:
                     g.append(s)
-        if not g:  # too small to survive simplification -> a small marker box at its centroid
-            cx, cy = f["cen"]; d = 0.05; boxed += 1
-            g = [[[round(cx - d, 3), round(cy - d, 3)], [round(cx + d, 3), round(cy - d, 3)],
-                  [round(cx + d, 3), round(cy + d, 3)], [round(cx - d, 3), round(cy + d, 3)]]]
+        if not g:  # too small to survive simplification -> keep its real (unsimplified) outline
+            for rings in f["polys"]:
+                for ring in rings:
+                    s = raw_ring(ring)
+                    if s:
+                        g.append(s)
+            boxed += 1
         r.append({"nm": f["en"], "c": f["cn"], "g": g})
-    print("marker-boxed (too small to draw) regions:", boxed)
+    print("tiny regions kept at full detail (no simplification):", boxed)
     gw, gsub = pack(gsub_ids)
     out = {"gen": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d"),
            "gN": len(pts), "r": r, "gw": gw, "gsub": gsub, "ts": ts}

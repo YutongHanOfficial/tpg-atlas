@@ -120,6 +120,8 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .mapwrap{position:relative;background:linear-gradient(180deg,#0a111c,#0b1320);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .mapwrap svg{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
 .mapwrap svg:active{cursor:grabbing}
+.mapwrap canvas{display:block;width:100%;touch-action:none;cursor:grab}
+.mapwrap canvas:active{cursor:grabbing}
 .mapctl{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:5px;z-index:3}
 .mapctl button{width:28px;height:28px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);color:var(--muted);font-size:17px;font-weight:700;border-radius:7px;cursor:pointer;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
 .mapctl button:hover{color:var(--ink);border-color:var(--faint)}
@@ -441,11 +443,11 @@ function mapData(mode,sel){
 var mapVB=null,dragging=false,dragMoved=false,_pts={},_pinch=null,_dragLast=null;
 function vbStr(){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};return v.x.toFixed(2)+' '+v.y.toFixed(2)+' '+v.w.toFixed(2)+' '+v.h.toFixed(2);}
 function clampVB(v){v.w=Math.max(4,Math.min(VB_W,v.w));v.h=v.w*(VB_H/VB_W);v.x=Math.max(0,Math.min(VB_W-v.w,v.x));v.y=Math.max(0,Math.min(VB_H-v.h,v.y));return v;}
-function applyVB(){var s=document.querySelector('#mapBox svg');if(s)s.setAttribute('viewBox',vbStr());}
+function applyVB(){if(mapLevel==='sub'){drawSub();return;}var s=document.querySelector('#mapBox svg');if(s)s.setAttribute('viewBox',vbStr());}
 function zoomAt(px,py,factor){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};var mx=v.x+px*v.w,my=v.y+py*v.h;var nw=v.w*factor;var nv={w:nw,h:nw*(VB_H/VB_W)};nv.x=mx-px*nv.w;nv.y=my-py*nv.h;mapVB=clampVB(nv);applyVB();}
 function zoomBtn(dir){if(dir==='reset'){mapVB=null;applyVB();return;}zoomAt(0.5,0.5,dir==='in'?0.7:1/0.7);}
 function wireZoom(host){
-  var svg=host.querySelector('svg');if(!svg)return;
+  var svg=host.querySelector('svg,canvas');if(!svg)return;
   svg.addEventListener('wheel',function(e){e.preventDefault();var r=svg.getBoundingClientRect();if(!r.width)return;zoomAt((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.deltaY<0?0.86:1/0.86);},{passive:false});
   svg.addEventListener('pointerdown',function(e){try{svg.setPointerCapture(e.pointerId);}catch(x){}_pts[e.pointerId]={x:e.clientX,y:e.clientY};var ids=Object.keys(_pts);
     if(ids.length===1){dragging=true;dragMoved=false;_dragLast={x:e.clientX,y:e.clientY};}
@@ -485,13 +487,18 @@ function renderMap(){
 }
 
 // ---- subdivision level (lazy-loaded admin-1 geometry) ----
-function projPathFromRings(g){var d='';for(var r=0;r<g.length;r++){var ring=g[r];for(var k=0;k<ring.length;k++){var x=ring[k][0]+180,y=LAT_TOP-ring[k][1];d+=(k?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);}d+='Z';}return d;}
-var SUB=null,SUBpaths=null,GSUB2=null,SGN=0,subLoading=false;
+var SUB=null,GSUB2=null,SGN=0,subLoading=false,SUBbb=null,curSubCount=null,subHover=0;
 function initSub(){
   SUB=window.TPG_SUB;var s=SUB.gsub,w=SUB.gw,n=SUB.gN||0;GSUB2=new Int32Array(n);var pos=0;
   for(var i=0;i<n;i++){var v=0;for(var c=0;c<w;c++){v=v*64+(AMAP[s.charAt(pos++)]||0);}GSUB2[i]=v;}
-  SGN=Math.min(n,N);SUBpaths=SUB.r.map(function(rg){return projPathFromRings(rg.g);});
+  SGN=Math.min(n,N);SUBbb=new Array(SUB.r.length);
+  for(i=0;i<SUB.r.length;i++){var g=SUB.r[i].g,mnx=1e9,mny=1e9,mxx=-1e9,mxy=-1e9;
+    for(var gi=0;gi<g.length;gi++){var ring=g[gi];for(var k=0;k<ring.length;k++){var x=ring[k][0],y=ring[k][1];if(x<mnx)mnx=x;if(x>mxx)mxx=x;if(y<mny)mny=y;if(y>mxy)mxy=y;}}
+    SUBbb[i]=[mnx,mny,mxx,mxy];}
 }
+function vbCur(){return mapVB||{x:0,y:0,w:VB_W,h:VB_H};}
+function traceRings(ctx,g,PX,PY){for(var r=0;r<g.length;r++){var ring=g[r];if(!ring.length)continue;ctx.moveTo(PX(ring[0][0]),PY(ring[0][1]));for(var k=1;k<ring.length;k++)ctx.lineTo(PX(ring[k][0]),PY(ring[k][1]));ctx.closePath();}}
+function pipRings(lon,lat,g){var inside=false;for(var r=0;r<g.length;r++){var ring=g[r];for(var a=0,b=ring.length-1;a<ring.length;b=a++){var xi=ring[a][0],yi=ring[a][1],xj=ring[b][0],yj=ring[b][1];if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside;}}return inside;}
 function ensureSub(cb){
   if(SUB){cb();return;}
   if(window.TPG_SUB){initSub();cb();return;}
@@ -507,25 +514,53 @@ function subData(mode,sel){var count=Object.create(null);
   return count;}
 function renderMapSub(host){
   if(!SUB){host.innerHTML='<div class="maploading">Loading first-level subdivisions&hellip;</div>';document.getElementById('mapCap').textContent='Loading first-level subdivisions…';document.getElementById('mapLegend').innerHTML='';}
-  ensureSub(function(){if(mapLevel==='sub')drawSub(document.getElementById('mapBox'));});
+  ensureSub(function(){if(mapLevel==='sub')drawSub();});
 }
-function drawSub(host){
-  if(!host||!SUB)return;
-  var count=subData(mapMode,curSeason),mx=1,k;for(k in count)if(count[k]>mx)mx=count[k];
+function subCanvas(){
+  var host=document.getElementById('mapBox');if(!host)return null;
+  var cv=host.querySelector('canvas');
+  if(!cv){host.innerHTML='';cv=document.createElement('canvas');host.appendChild(cv);wireSubEvents(cv);wireZoom(host);}
+  return cv;
+}
+function drawSub(){
+  var host=document.getElementById('mapBox');if(!host||!SUB)return;
+  host.onmousemove=null;host.onmouseleave=null;  // drop any leftover country-level SVG hover handler
+  var cv=subCanvas();if(!cv)return;
+  var cssW=host.clientWidth||700,cssH=Math.max(1,Math.round(cssW*VB_H/VB_W)),dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(cssW*dpr)||cv.height!==Math.round(cssH*dpr)){cv.width=Math.round(cssW*dpr);cv.height=Math.round(cssH*dpr);cv.style.height=cssH+'px';}
+  var ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,cssW,cssH);
+  var vb=vbCur();
+  function PX(lon){return ((lon+180)-vb.x)/vb.w*cssW;}
+  function PY(lat){return ((LAT_TOP-lat)-vb.y)/vb.h*cssH;}
+  var count=subData(mapMode,curSeason);curSubCount=count;var mx=1,k;for(k in count)if(count[k]>mx)mx=count[k];
   var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
   function fill(n){var t=0.22+0.78*(Math.log(n+1)/Math.log(mx+1));return'rgb('+Math.round(base[0]+(full[0]-base[0])*t)+','+Math.round(base[1]+(full[1]-base[1])*t)+','+Math.round(base[2]+(full[2]-base[2])*t)+')';}
-  var svg='<svg viewBox="'+vbStr()+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World subdivision coverage map">';
-  for(var w=0;w<wpoly.length;w++)svg+='<path class="base" d="'+wpoly[w].d+'"></path>';
-  for(k in count)svg+='<path d="'+SUBpaths[k-1]+'" fill="'+fill(count[k])+'" data-r="'+k+'"></path>';
-  svg+='</svg>';host.innerHTML=svg;wireZoom(host);
+  ctx.lineJoin='round';ctx.fillStyle='#101826';ctx.strokeStyle='#1b2840';ctx.lineWidth=0.5;
+  for(var w2=0;w2<WORLD.length;w2++){if(!WORLD[w2].nm)continue;ctx.beginPath();traceRings(ctx,WORLD[w2].g,PX,PY);ctx.fill('evenodd');ctx.stroke();}
+  ctx.lineWidth=0.6;ctx.strokeStyle='#0a0f18';
+  var vmnLon=vb.x-180,vmxLon=vb.x+vb.w-180,vmxLat=LAT_TOP-vb.y,vmnLat=LAT_TOP-(vb.y+vb.h);
+  for(k in count){var i=k-1,bb=SUBbb[i];if(!bb||bb[2]<vmnLon||bb[0]>vmxLon||bb[3]<vmnLat||bb[1]>vmxLat)continue;
+    ctx.fillStyle=fill(count[k]);ctx.beginPath();traceRings(ctx,SUB.r[i].g,PX,PY);ctx.fill('evenodd');ctx.stroke();}
+  if(subHover&&count[subHover]){ctx.strokeStyle='#fff';ctx.lineWidth=1.8;ctx.beginPath();traceRings(ctx,SUB.r[subHover-1].g,PX,PY);ctx.stroke();}
   var lit=Object.keys(count).length;
   document.getElementById('mapCap').innerHTML=mapMode==='guesses'
     ?('First-level subdivisions <b>guessed in</b> — <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Brighter = more guesses. Click one to see who guessed there.')
     :('First-level subdivisions the game has <b>targeted</b> — <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Click one for its rounds.');
   document.getElementById('mapLegend').innerHTML='<span>fewer</span><span class="ramp" style="background:linear-gradient(90deg,'+fill(1)+','+fill(mx)+')"></span><span>more</span> &middot; <b>'+fmtN(mx)+'</b> max &middot; country borders dimmed';
-  host.onmousemove=function(e){if(dragging){hideTip();return;}var el=e.target.closest('[data-r]');if(!el){hideTip();return;}var kk=+el.getAttribute('data-r'),rg=SUB.r[kk-1],n=count[kk]||0;
-    showTip('<b>'+esc(rg.nm)+'</b><div class="d">'+esc(rg.c)+' &middot; '+fmtN(n)+(mapMode==='guesses'?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(mapMode==='guesses'?'visitors':'rounds')+'</span></div>',e.clientX,e.clientY);};
-  host.onmouseleave=hideTip;
+}
+function subHitTest(cx,cy){
+  if(!SUB||!curSubCount)return 0;
+  var host=document.getElementById('mapBox'),cv=host&&host.querySelector('canvas');if(!cv)return 0;
+  var r=cv.getBoundingClientRect();if(!r.width)return 0;var vb=vbCur();
+  var lon=((cx-r.left)/r.width*vb.w+vb.x)-180,lat=LAT_TOP-((cy-r.top)/r.height*vb.h+vb.y);
+  for(var k in curSubCount){var i=k-1,bb=SUBbb[i];if(!bb||lon<bb[0]||lon>bb[2]||lat<bb[1]||lat>bb[3])continue;if(pipRings(lon,lat,SUB.r[i].g))return +k;}
+  return 0;
+}
+function wireSubEvents(cv){
+  cv.addEventListener('mousemove',function(e){if(dragging){hideTip();return;}var k=subHitTest(e.clientX,e.clientY);
+    if(k!==subHover){subHover=k;drawSub();}
+    if(k){var rg=SUB.r[k-1],n=curSubCount[k]||0;showTip('<b>'+esc(rg.nm)+'</b><div class="d">'+esc(rg.c)+' &middot; '+fmtN(n)+(mapMode==='guesses'?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(mapMode==='guesses'?'visitors':'rounds')+'</span></div>',e.clientX,e.clientY);}else hideTip();});
+  cv.addEventListener('mouseleave',function(){if(subHover){subHover=0;drawSub();}hideTip();});
 }
 function showSubRounds(k,x,y){var rg=SUB.r[k-1],ts=(SUB&&SUB.ts)||{},rs=[];
   truth.forEach(function(t){if(curSeason!==null&&t[3]!==curSeason)return;if(ts[t[2]]!==k)return;rs.push({rn:t[2],n:roundN[t[2]]||0});});
@@ -797,22 +832,21 @@ document.addEventListener('click',function(e){
     else showVisitors('Who guessed in '+name+(country?(', '+country):''),function(i){var gi=GSUB[i];return gsubN[gi]===name&&gsubC[gi]===country;},e.clientX,e.clientY);
     return;}
   if(e.target.closest('#mapBox')){
-    // setPointerCapture (pan/zoom) can retarget the click to the <svg>, so hit-test
-    // the actual shape under the cursor rather than trusting e.target.
+    if(_dm)return;
+    if(mapLevel==='sub'){var rk=subHitTest(e.clientX,e.clientY);if(rk){hideTip();
+        if(mapMode==='guesses')showVisitors('Who guessed in '+SUB.r[rk-1].nm+', '+SUB.r[rk-1].c,function(i){return i<SGN&&GSUB2[i]===rk;},e.clientX,e.clientY);
+        else showSubRounds(rk,e.clientX,e.clientY);}
+      return;}
+    // country level is SVG; setPointerCapture can retarget the click to the <svg>, so hit-test by point
     var hit=document.elementFromPoint(e.clientX,e.clientY);
     var mc=hit&&hit.closest&&hit.closest('#mapBox [data-c]');
-    if(mc){if(_dm)return;var c=mc.getAttribute('data-c');hideTip();
+    if(mc){var c=mc.getAttribute('data-c');hideTip();
       if(mapMode==='guesses')showVisitors('Who guessed in '+c,function(i){return gsubC[GSUB[i]]===c;},e.clientX,e.clientY);
-      else showRounds(c,e.clientX,e.clientY);
-      return;}
-    var sr=hit&&hit.closest&&hit.closest('#mapBox [data-r]');
-    if(sr){if(_dm)return;var rk=+sr.getAttribute('data-r');hideTip();
-      if(mapMode==='guesses')showVisitors('Who guessed in '+SUB.r[rk-1].nm+', '+SUB.r[rk-1].c,function(i){return i<SGN&&GSUB2[i]===rk;},e.clientX,e.clientY);
-      else showSubRounds(rk,e.clientX,e.clientY);
-      return;}
+      else showRounds(c,e.clientX,e.clientY);}
+    return;
   }
   if(vpop&&!e.target.closest('.vpop'))closeVPop();});
-window.addEventListener('resize',function(){if(vpop)closeVPop();});
+window.addEventListener('resize',function(){if(vpop)closeVPop();if(mapLevel==='sub'&&SUB)drawSub();});
 
 document.getElementById('gen').textContent=(GEO.gen?('Regions generated '+GEO.gen+'. '):'')+(meta.generated?('Data '+meta.generated+'.'):'');
 
