@@ -31,11 +31,11 @@ jobs:
           python-version: "3.12"
       - name: Install deps (numpy, for gen_geo.py)
         run: pip install --quiet numpy
-      - name: Cache GeoNames data
+      - name: Cache GeoNames + Natural Earth data
         uses: actions/cache@v4
         with:
           path: geo_data
-          key: geonames-cities5000-admin1-v1
+          key: geo-cities5000-admin1-ne50m-v2
       - name: Build data from travelpicsgame.com
         run: python build_data.py
       - name: Regenerate region stats (stats_geo.js) when points.js changed

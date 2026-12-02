@@ -4,12 +4,15 @@
 Reverse-geocodes:
   * each finalized round's answer coordinate -> its first-level subdivision
     (admin1), constrained to the round's own country for accuracy;
-  * every finalized guess -> its nearest populated place's country AND admin1,
-    emitted as compact per-guess arrays so the client can build any aggregate
+  * every finalized guess -> its country by POINT-IN-POLYGON against real
+    country borders (Natural Earth 50m), then its first-level subdivision by
+    nearest populated place WITHIN that country. Points that fall outside every
+    border (open water) fall back to the globally nearest populated place.
+    Emitted as compact per-guess arrays so the client can build any aggregate
     (where guesses land by country / by region) or per-player distribution.
 
-Offline-ish: downloads two GeoNames files once into an isolated data dir and
-parses them as plain tab-separated text. numpy only (no scipy).
+Offline-ish: downloads GeoNames + Natural Earth files once into an isolated
+data dir and parses them as plain text/JSON. numpy only (no scipy/shapely).
 
 Usage: python3 gen_geo.py <data_dir> <rounds_json_or_api> <out_js>
 """
@@ -19,9 +22,9 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
 
 GEO = "https://download.geonames.org/export/dump/"
+NE50 = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
 UA = "tpg-atlas-build"
 OCEAN = "Ocean / remote"
-# base64url alphabet for the fixed-width packed per-guess arrays
 ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 # ISO2 -> continent (Natural Earth style groupings; a few common dependencies included)
@@ -50,11 +53,11 @@ CONT = {
 }
 
 
-def dl(url, dest):
+def dl(url, dest, timeout=180):
     if os.path.exists(dest) and os.path.getsize(dest) > 0:
         return dest
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read()
     with open(dest, "wb") as f:
         f.write(data)
@@ -62,7 +65,6 @@ def dl(url, dest):
 
 
 def pack(ids):
-    """Fixed-width base64url encode a list of small non-negative ints -> (width, string)."""
     mx = max(ids) if ids else 0
     w = 1
     while 64 ** w <= mx:
@@ -77,11 +79,67 @@ def pack(ids):
     return w, "".join(out)
 
 
+def load_borders(data_dir):
+    """NE 50m admin-0 -> [(iso2, (minx,miny,maxx,maxy), [ [ext, hole, ...], ... ]), ...],
+    smallest-bbox first so tight/enclosed countries win ties."""
+    path = dl(NE50, os.path.join(data_dir, "ne_50m_admin_0_countries.geojson"))
+    gj = json.load(open(path, encoding="utf-8"))
+    borders = []
+    for ft in gj.get("features", []):
+        props = ft.get("properties", {}) or {}
+        iso = ""
+        for key in ("ISO_A2_EH", "ISO_A2", "WB_A2", "POSTAL"):
+            v = (props.get(key) or "").strip().upper()
+            if v and v != "-99":
+                iso = v; break
+        if not iso:
+            continue
+        geom = ft.get("geometry") or {}
+        t = geom.get("type"); cs = geom.get("coordinates")
+        raw = [cs] if t == "Polygon" else (cs if t == "MultiPolygon" else [])
+        polys = []; mnx = mny = 1e18; mxx = mxy = -1e18
+        for poly in raw:
+            rings = []
+            for ring in poly:
+                if len(ring) < 4:
+                    continue
+                arr = np.asarray(ring, dtype=float)
+                rings.append(arr)
+                mnx = min(mnx, arr[:, 0].min()); mxx = max(mxx, arr[:, 0].max())
+                mny = min(mny, arr[:, 1].min()); mxy = max(mxy, arr[:, 1].max())
+            if rings:
+                polys.append(rings)
+        if polys:
+            borders.append((iso, (mnx, mny, mxx, mxy), polys))
+    borders.sort(key=lambda b: (b[1][2] - b[1][0]) * (b[1][3] - b[1][1]))
+    return borders
+
+
+def _in_ring(px, py, ring):
+    x1 = ring[:, 0]; y1 = ring[:, 1]
+    x2 = np.roll(x1, -1); y2 = np.roll(y1, -1)
+    cond = (y1 > py) != (y2 > py)
+    dy = y2 - y1
+    denom = np.where(dy == 0.0, 1.0, dy)
+    xint = x1 + (py - y1) * (x2 - x1) / denom
+    return (int(np.count_nonzero(cond & (px < xint))) & 1) == 1
+
+
+def point_iso(borders, px, py):
+    for iso, bb, polys in borders:
+        if px < bb[0] or px > bb[2] or py < bb[1] or py > bb[3]:
+            continue
+        for rings in polys:
+            if _in_ring(px, py, rings[0]) and not any(_in_ring(px, py, h) for h in rings[1:]):
+                return iso
+    return None
+
+
 def main():
     data_dir, rounds_src, out_js = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(data_dir, exist_ok=True)
 
-    # 1) rounds (number, country ISO, lat, lon) from the API or a cached json
+    # 1) rounds
     if rounds_src.startswith("http"):
         req = urllib.request.Request(rounds_src, headers={"User-Agent": UA})
         rounds = json.load(urllib.request.urlopen(req, timeout=60))
@@ -96,10 +154,10 @@ def main():
     for line in open(a1, encoding="utf-8"):
         parts = line.rstrip("\n").split("\t")
         if len(parts) >= 2:
-            admin1[parts[0]] = parts[1]  # "CC.code" -> name
+            admin1[parts[0]] = parts[1]
     print("admin1 entries:", len(admin1))
 
-    # 3) GeoNames cities (nearest-city carrier of country + admin1)
+    # 3) GeoNames cities (carrier of nearest-place admin1)
     czip = dl(GEO + "cities5000.zip", os.path.join(data_dir, "cities5000.zip"))
     lat, lon, cc, a1c = [], [], [], []
     with zipfile.ZipFile(czip) as z:
@@ -116,15 +174,16 @@ def main():
     lat = np.array(lat); lon = np.array(lon)
     cc = np.array(cc, dtype=object); a1c = np.array(a1c, dtype=object)
     print("cities:", len(lat))
-    # per-country row index for constrained nearest (used for round targets)
     by_cc = {}
     for i, c in enumerate(cc):
         by_cc.setdefault(c, []).append(i)
     by_cc = {k: np.array(v) for k, v in by_cc.items()}
 
-    def nearest_admin1(tlat, tlon, iso):
+    def nearest_admin1(tlat, tlon, iso, strict=False):
         idx = by_cc.get(iso)
         if idx is None or len(idx) == 0:
+            if strict:
+                return ""
             idx = np.arange(len(lat))
         la = np.radians(lat[idx]); lo = np.radians(lon[idx])
         p1 = np.radians(tlat); l1 = np.radians(tlon)
@@ -133,7 +192,7 @@ def main():
         j = idx[int(np.argmin(h))]
         return admin1.get("%s.%s" % (cc[j], a1c[j]), "")
 
-    # 3a) round target subdivisions (exact: constrained to the round's country)
+    # 3a) round target subdivisions (constrained to the round's own country)
     sub, subCc = {}, {}
     resolved = 0
     for r in rounds:
@@ -145,7 +204,15 @@ def main():
             sub[str(n)] = name; subCc[str(n)] = iso; resolved += 1
     print("subdivisions resolved: %d / %d non-water rounds" % (resolved, sum(1 for r in rounds if not r.get("water") and r.get("country"))))
 
-    # 4) country name -> continent (via build_data ISO2 names)
+    # 3b) country borders (point-in-polygon)
+    try:
+        borders = load_borders(data_dir)
+        print("border polygons: %d countries" % len(borders))
+    except Exception as e:
+        borders = None
+        print("borders unavailable, falling back to nearest-city for country:", e)
+
+    # 4) country name -> continent
     from build_data import ISO2
     cont = {}
     for iso, nm in ISO2.items():
@@ -153,7 +220,7 @@ def main():
         if c:
             cont[nm] = c
 
-    # 5) per-guess reverse geocode -> country index + subdivision index (packed arrays)
+    # 5) per-guess reverse geocode -> subdivision/country index (packed array)
     pj = os.path.join(os.path.dirname(os.path.abspath(out_js)), "points.js")
     out = {"gen": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d"),
            "cont": cont, "sub": sub, "subCc": subCc}
@@ -185,26 +252,33 @@ def main():
                     return int(cand[int(np.argmin(h))])
             return None
 
-        # one table per distinct (region, country); id 0 = ocean/remote (both "").
-        # country of a guess is derivable from its region entry's country, so no
-        # separate per-guess country array is needed.
+        def resolve(la, lo):
+            """-> (region_name, country_name, source). Border polygon first, then nearest city."""
+            iso = point_iso(borders, lo, la) if borders is not None else None
+            cn = ISO2.get(iso) if iso else None
+            src = "pip" if cn else ""
+            if not cn:  # outside every border (open water) or unnamed territory -> nearest place
+                j = gc_idx(la, lo)
+                if j is not None:
+                    iso2 = (cc[j] or "").upper(); cn2 = ISO2.get(iso2)
+                    if cn2:
+                        iso, cn, src = iso2, cn2, "near"
+            if not cn:
+                return "", "", "ocean"
+            return nearest_admin1(la, lo, iso, strict=True), cn, src
+
         gsubN = [""]; gsubC = [""]; gsub_idx = {("", ""): 0}
         gsubIds = []
         cache = {}
+        srcN = {"pip": 0, "near": 0, "ocean": 0}
         for g in guesses:
             la, lo = g[0], g[1]
             k = (round(la, 1), round(lo, 1))
             if k in cache:
-                j = cache[k]
+                sn, sc = cache[k]
             else:
-                j = gc_idx(la, lo); cache[k] = j
-            if j is None:
-                sn = ""; sc = ""
-            else:
-                iso = (cc[j] or "").upper()
-                cn = ISO2.get(iso, OCEAN)
-                sn = admin1.get("%s.%s" % (cc[j], a1c[j]), "") if cn != OCEAN else ""
-                sc = cn if cn != OCEAN else ""
+                sn, sc, src = resolve(la, lo)
+                cache[k] = (sn, sc); srcN[src] += 1
             sk = (sn, sc)
             si = gsub_idx.get(sk)
             if si is None:
@@ -216,7 +290,8 @@ def main():
         oc = sum(1 for x in gsubIds if gsubC[x] == "")
         realsub = sum(1 for x in gsubIds if gsubN[x] != "")
         ncountry = len(set(c for c in gsubC if c))
-        print("guesses geocoded: %d (ocean/remote %d, %.1f%%), cache %d" % (len(guesses), oc, 100.0 * oc / max(1, len(guesses)), len(cache)))
+        print("guesses geocoded: %d (ocean/remote %d, %.1f%%), %d distinct coords [borders=%d nearest=%d ocean=%d]"
+              % (len(guesses), oc, 100.0 * oc / max(1, len(guesses)), len(cache), srcN["pip"], srcN["near"], srcN["ocean"]))
         print("distinct guess countries: %d | distinct guess subdivisions: %d (w=%d) | guesses with a region: %d" % (ncountry, len(gsubN) - 1, gsubW, realsub))
     except Exception as e:
         import traceback; traceback.print_exc()
