@@ -139,6 +139,137 @@ def point_iso(borders, px, py):
     return None
 
 
+# Natural Earth's 50m admin-0 polygons swallow places that GeoNames (and the game) give a
+# country code of their own: France's and the Netherlands' overseas parts (French Guiana,
+# Reunion, Bonaire, ...), Norway's Svalbard and Jan Mayen, and Spain's Ceuta and Melilla,
+# too small at 50m to be cut out of Morocco. Inside those polygons the nearest town among
+# the polygon's country and these parts ("CC" = a whole country, "CC.A1" = one admin1
+# region of it) decides the country. Before this, a guess in French Guiana took the nearest
+# *France-coded* town (in Europe) and was listed under "New Aquitaine", a guess in Ceuta
+# was Morocco, and one in Svalbard was Norway's "Finnmark".
+OVERSEAS = {"FR": ("GF", "GP", "MQ", "RE", "YT", "PM", "BL", "MF"), "NL": ("BQ",), "NO": ("SJ",),
+            "MA": ("ES.CE", "ES.ML")}
+
+
+class Geocoder:
+    """Country + first-level subdivision for a point: border polygon first, then the
+    GeoNames admin1 region of the nearest 5000+ town in that country. The single rule
+    behind the per-guess regions in stats_geo.js AND the map shapes build_world_sub.py
+    writes to world_sub.js, so the stats page's list and map can never disagree."""
+
+    def __init__(self, data_dir, ISO2):
+        self.ISO2 = ISO2
+        a1 = dl(GEO + "admin1CodesASCII.txt", os.path.join(data_dir, "admin1CodesASCII.txt"))
+        self.admin1 = {}
+        for line in open(a1, encoding="utf-8"):
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 2:
+                self.admin1[parts[0]] = parts[1]
+        print("admin1 entries:", len(self.admin1))
+
+        czip = dl(GEO + "cities5000.zip", os.path.join(data_dir, "cities5000.zip"))
+        lat, lon, cc, a1c = [], [], [], []
+        with zipfile.ZipFile(czip) as z:
+            with z.open("cities5000.txt") as fh:
+                for raw in io.TextIOWrapper(fh, encoding="utf-8"):
+                    p = raw.split("\t")
+                    if len(p) < 11:
+                        continue
+                    try:
+                        la = float(p[4]); lo = float(p[5])
+                    except ValueError:
+                        continue
+                    lat.append(la); lon.append(lo); cc.append(p[8]); a1c.append(p[10])
+        self.lat = np.array(lat); self.lon = np.array(lon)
+        self.cc = np.array(cc, dtype=object); self.a1c = np.array(a1c, dtype=object)
+        print("cities:", len(self.lat))
+        by_cc = {}
+        for i, c in enumerate(self.cc):
+            by_cc.setdefault(c, []).append(i)
+        self.by_cc = {k: np.array(v) for k, v in by_cc.items()}
+        # per OVERSEAS polygon country: its own towns + the towns of the parts it swallows
+        self.overseas = {}
+        for iso, parts in OVERSEAS.items():
+            idx = [self.by_cc[iso]] if iso in self.by_cc else []
+            for code in parts:
+                pc, _, a1 = code.partition(".")
+                p = self.by_cc.get(pc)
+                if p is not None and ISO2.get(pc):
+                    idx.append(p[self.a1c[p] == a1] if a1 else p)
+            if len(idx) > 1:
+                self.overseas[iso] = np.concatenate(idx)
+        self.grid = {}
+        for ii in range(len(self.lat)):
+            self.grid.setdefault((int(math.floor(self.lat[ii])), int(math.floor(self.lon[ii]))), []).append(ii)
+
+        try:
+            self.borders = load_borders(data_dir)
+            print("border polygons: %d countries" % len(self.borders))
+        except Exception as e:
+            self.borders = None
+            print("borders unavailable, falling back to nearest-city for country:", e)
+
+    def _nearest(self, idx, tlat, tlon):
+        la = np.radians(self.lat[idx]); lo = np.radians(self.lon[idx])
+        p1 = np.radians(tlat); l1 = np.radians(tlon)
+        h = np.sin((la - p1) / 2) ** 2 + np.cos(p1) * np.cos(la) * np.sin((lo - l1) / 2) ** 2
+        return idx[int(np.argmin(h))]
+
+    def town_admin1(self, j):
+        return self.admin1.get("%s.%s" % (self.cc[j], self.a1c[j]), "")
+
+    def nearest_admin1(self, tlat, tlon, iso, strict=False):
+        idx = self.by_cc.get(iso)
+        if idx is None or len(idx) == 0:
+            if strict:
+                return ""
+            idx = np.arange(len(self.lat))
+        return self.town_admin1(self._nearest(idx, tlat, tlon))
+
+    def _block(self, bl, bo, r):
+        c = []
+        for a in range(bl - r, bl + r + 1):
+            for b in range(bo - r, bo + r + 1):
+                g = self.grid.get((a, b))
+                if g:
+                    c += g
+        return c
+
+    def nearest_town(self, qlat, qlon):
+        """Index of the nearest 5000+ town within ~8 degrees, else None."""
+        bl = int(math.floor(qlat)); bo = int(math.floor(qlon))
+        for r in range(0, 8):
+            if self._block(bl, bo, r):
+                cand = np.array(self._block(bl, bo, r + 1))
+                p1 = math.radians(qlat)
+                dla = np.radians(self.lat[cand] - qlat); dlo = np.radians(self.lon[cand] - qlon)
+                h = np.sin(dla / 2) ** 2 + math.cos(p1) * np.cos(np.radians(self.lat[cand])) * np.sin(dlo / 2) ** 2
+                return int(cand[int(np.argmin(h))])
+        return None
+
+    def country(self, la, lo):
+        """-> (iso2, source): 'pip' (inside a border), 'near' (nearest town), or (None, 'ocean')."""
+        iso = point_iso(self.borders, lo, la) if self.borders is not None else None
+        if iso and self.ISO2.get(iso):
+            idx = self.overseas.get(iso)
+            if idx is not None:
+                iso = self.cc[self._nearest(idx, la, lo)]
+            return iso, "pip"
+        j = self.nearest_town(la, lo)   # outside every border (open water) or unnamed territory
+        if j is not None:
+            iso2 = (self.cc[j] or "").upper()
+            if self.ISO2.get(iso2):
+                return iso2, "near"
+        return None, "ocean"
+
+    def resolve(self, la, lo):
+        """-> (region_name, country_name, source)."""
+        iso, src = self.country(la, lo)
+        if not iso:
+            return "", "", "ocean"
+        return self.nearest_admin1(la, lo, iso, strict=True), self.ISO2[iso], src
+
+
 def main():
     data_dir, rounds_src, out_js = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(data_dir, exist_ok=True)
@@ -152,72 +283,24 @@ def main():
     rounds = [r for r in rounds if not r.get("ongoing")]
     print("finalized rounds:", len(rounds))
 
-    # 2) GeoNames admin1 names
-    a1 = dl(GEO + "admin1CodesASCII.txt", os.path.join(data_dir, "admin1CodesASCII.txt"))
-    admin1 = {}
-    for line in open(a1, encoding="utf-8"):
-        parts = line.rstrip("\n").split("\t")
-        if len(parts) >= 2:
-            admin1[parts[0]] = parts[1]
-    print("admin1 entries:", len(admin1))
+    # 2) GeoNames admin1 names + 5000+ towns + Natural Earth country borders. One Geocoder
+    #    serves the round targets, every guess, and build_world_sub.py's map shapes.
+    from build_data import ISO2
+    geo = Geocoder(data_dir, ISO2)
 
-    # 3) GeoNames cities (carrier of nearest-place admin1)
-    czip = dl(GEO + "cities5000.zip", os.path.join(data_dir, "cities5000.zip"))
-    lat, lon, cc, a1c = [], [], [], []
-    with zipfile.ZipFile(czip) as z:
-        with z.open("cities5000.txt") as fh:
-            for raw in io.TextIOWrapper(fh, encoding="utf-8"):
-                p = raw.split("\t")
-                if len(p) < 11:
-                    continue
-                try:
-                    la = float(p[4]); lo = float(p[5])
-                except ValueError:
-                    continue
-                lat.append(la); lon.append(lo); cc.append(p[8]); a1c.append(p[10])
-    lat = np.array(lat); lon = np.array(lon)
-    cc = np.array(cc, dtype=object); a1c = np.array(a1c, dtype=object)
-    print("cities:", len(lat))
-    by_cc = {}
-    for i, c in enumerate(cc):
-        by_cc.setdefault(c, []).append(i)
-    by_cc = {k: np.array(v) for k, v in by_cc.items()}
-
-    def nearest_admin1(tlat, tlon, iso, strict=False):
-        idx = by_cc.get(iso)
-        if idx is None or len(idx) == 0:
-            if strict:
-                return ""
-            idx = np.arange(len(lat))
-        la = np.radians(lat[idx]); lo = np.radians(lon[idx])
-        p1 = np.radians(tlat); l1 = np.radians(tlon)
-        dla = la - p1; dlo = lo - l1
-        h = np.sin(dla/2)**2 + np.cos(p1)*np.cos(la)*np.sin(dlo/2)**2
-        j = idx[int(np.argmin(h))]
-        return admin1.get("%s.%s" % (cc[j], a1c[j]), "")
-
-    # 3a) round target subdivisions (constrained to the round's own country)
+    # 3) round target subdivisions (constrained to the round's own country)
     sub, subCc = {}, {}
     resolved = 0
     for r in rounds:
         n = int(r["number"]); iso = (r.get("country") or "").upper()
         if r.get("water") or not iso:
             continue
-        name = nearest_admin1(r["latitude"], r["longitude"], iso)
+        name = geo.nearest_admin1(r["latitude"], r["longitude"], iso)
         if name:
             sub[str(n)] = name; subCc[str(n)] = iso; resolved += 1
     print("subdivisions resolved: %d / %d non-water rounds" % (resolved, sum(1 for r in rounds if not r.get("water") and r.get("country"))))
 
-    # 3b) country borders (point-in-polygon)
-    try:
-        borders = load_borders(data_dir)
-        print("border polygons: %d countries" % len(borders))
-    except Exception as e:
-        borders = None
-        print("borders unavailable, falling back to nearest-city for country:", e)
-
     # 4) country name -> continent
-    from build_data import ISO2
     cont = {}
     for iso, nm in ISO2.items():
         c = CONT.get(iso)
@@ -232,45 +315,6 @@ def main():
         ptxt = open(pj, encoding="utf-8").read()
         TPG = json.loads(ptxt[ptxt.index("=") + 1: ptxt.rindex(";")])
         guesses = TPG["pts"]
-        grid = {}
-        for ii in range(len(lat)):
-            grid.setdefault((int(math.floor(lat[ii])), int(math.floor(lon[ii]))), []).append(ii)
-
-        def block(bl, bo, r):
-            c = []
-            for a in range(bl - r, bl + r + 1):
-                for b in range(bo - r, bo + r + 1):
-                    g = grid.get((a, b))
-                    if g:
-                        c += g
-            return c
-
-        def gc_idx(qlat, qlon):
-            bl = int(math.floor(qlat)); bo = int(math.floor(qlon))
-            for r in range(0, 8):
-                if block(bl, bo, r):
-                    cand = np.array(block(bl, bo, r + 1))
-                    p1 = math.radians(qlat)
-                    dla = np.radians(lat[cand] - qlat); dlo = np.radians(lon[cand] - qlon)
-                    h = np.sin(dla / 2) ** 2 + math.cos(p1) * np.cos(np.radians(lat[cand])) * np.sin(dlo / 2) ** 2
-                    return int(cand[int(np.argmin(h))])
-            return None
-
-        def resolve(la, lo):
-            """-> (region_name, country_name, source). Border polygon first, then nearest city."""
-            iso = point_iso(borders, lo, la) if borders is not None else None
-            cn = ISO2.get(iso) if iso else None
-            src = "pip" if cn else ""
-            if not cn:  # outside every border (open water) or unnamed territory -> nearest place
-                j = gc_idx(la, lo)
-                if j is not None:
-                    iso2 = (cc[j] or "").upper(); cn2 = ISO2.get(iso2)
-                    if cn2:
-                        iso, cn, src = iso2, cn2, "near"
-            if not cn:
-                return "", "", "ocean"
-            return nearest_admin1(la, lo, iso, strict=True), cn, src
-
         gsubN = [""]; gsubC = [""]; gsub_idx = {("", ""): 0}
         gsubIds = []
         cache = {}
@@ -281,7 +325,7 @@ def main():
             if k in cache:
                 sn, sc = cache[k]
             else:
-                sn, sc, src = resolve(la, lo)
+                sn, sc, src = geo.resolve(la, lo)
                 cache[k] = (sn, sc); srcN[src] += 1
             sk = (sn, sc)
             si = gsub_idx.get(sk)
