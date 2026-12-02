@@ -118,7 +118,12 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .maptop{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin-bottom:11px}
 .maptop .cap{margin:0}
 .mapwrap{position:relative;background:linear-gradient(180deg,#0a111c,#0b1320);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.mapwrap svg{display:block;width:100%;height:auto}
+.mapwrap svg{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+.mapwrap svg:active{cursor:grabbing}
+.mapctl{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:5px;z-index:3}
+.mapctl button{width:28px;height:28px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);color:var(--muted);font-size:17px;font-weight:700;border-radius:7px;cursor:pointer;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
+.mapctl button:hover{color:var(--ink);border-color:var(--faint)}
+.mapnote{color:var(--faint);font-size:11px;margin-top:7px}
 .mapwrap path{stroke:#0a0f18;stroke-width:.15;stroke-linejoin:round;cursor:pointer;transition:fill .18s var(--ease)}
 .mapwrap path:hover{stroke:var(--ink);stroke-width:.5}
 .mapwrap circle{stroke:#0a0f18;stroke-width:.25;cursor:pointer;transition:fill .18s var(--ease)}
@@ -432,6 +437,26 @@ function mapData(mode,sel){
   }
   return{count:count,sll:sll};
 }
+// ---- map pan/zoom (SVG viewBox) ----
+var mapVB=null,dragging=false,dragMoved=false,_pts={},_pinch=null,_dragLast=null;
+function vbStr(){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};return v.x.toFixed(2)+' '+v.y.toFixed(2)+' '+v.w.toFixed(2)+' '+v.h.toFixed(2);}
+function clampVB(v){v.w=Math.max(12,Math.min(VB_W,v.w));v.h=v.w*(VB_H/VB_W);v.x=Math.max(0,Math.min(VB_W-v.w,v.x));v.y=Math.max(0,Math.min(VB_H-v.h,v.y));return v;}
+function applyVB(){var s=document.querySelector('#mapBox svg');if(s)s.setAttribute('viewBox',vbStr());}
+function zoomAt(px,py,factor){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};var mx=v.x+px*v.w,my=v.y+py*v.h;var nw=v.w*factor;var nv={w:nw,h:nw*(VB_H/VB_W)};nv.x=mx-px*nv.w;nv.y=my-py*nv.h;mapVB=clampVB(nv);applyVB();}
+function zoomBtn(dir){if(dir==='reset'){mapVB=null;applyVB();return;}zoomAt(0.5,0.5,dir==='in'?0.7:1/0.7);}
+function wireZoom(host){
+  var svg=host.querySelector('svg');if(!svg)return;
+  svg.addEventListener('wheel',function(e){e.preventDefault();var r=svg.getBoundingClientRect();if(!r.width)return;zoomAt((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.deltaY<0?0.86:1/0.86);},{passive:false});
+  svg.addEventListener('pointerdown',function(e){try{svg.setPointerCapture(e.pointerId);}catch(x){}_pts[e.pointerId]={x:e.clientX,y:e.clientY};var ids=Object.keys(_pts);
+    if(ids.length===1){dragging=true;dragMoved=false;_dragLast={x:e.clientX,y:e.clientY};}
+    else if(ids.length>=2){dragging=false;var a=_pts[ids[0]],b=_pts[ids[1]];_pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,v:mapVB||{x:0,y:0,w:VB_W,h:VB_H}};}});
+  svg.addEventListener('pointermove',function(e){if(!(e.pointerId in _pts))return;_pts[e.pointerId]={x:e.clientX,y:e.clientY};var ids=Object.keys(_pts),r=svg.getBoundingClientRect();if(!r.width)return;
+    if(ids.length>=2&&_pinch){var a=_pts[ids[0]],b=_pts[ids[1]],nd=Math.hypot(a.x-b.x,a.y-b.y)||1;var mx=((a.x+b.x)/2-r.left)/r.width,my=((a.y+b.y)/2-r.top)/r.height;var pv=_pinch.v,f=_pinch.d/nd,nw=pv.w*f,nh=nw*(VB_H/VB_W);mapVB=clampVB({x:(pv.x+mx*pv.w)-mx*nw,y:(pv.y+my*pv.h)-my*nh,w:nw,h:nh});applyVB();hideTip();dragMoved=true;return;}
+    if(dragging&&_dragLast){var dx=e.clientX-_dragLast.x,dy=e.clientY-_dragLast.y;if(Math.abs(dx)+Math.abs(dy)>3)dragMoved=true;_dragLast={x:e.clientX,y:e.clientY};var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};mapVB=clampVB({x:v.x-dx*(v.w/r.width),y:v.y-dy*(v.h/r.height),w:v.w,h:v.h});applyVB();hideTip();}});
+  function up(e){delete _pts[e.pointerId];var ids=Object.keys(_pts);if(ids.length<2)_pinch=null;if(!ids.length){dragging=false;_dragLast=null;}else{dragging=true;_dragLast={x:_pts[ids[0]].x,y:_pts[ids[0]].y};}}
+  svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);svg.addEventListener('pointerleave',function(e){if(!(e.pointerId in _pts))return;up(e);});
+}
+
 function renderMap(){
   var host=document.getElementById('mapBox');if(!host)return;
   if(mapLevel==='sub'){renderMapSub(host);return;}
@@ -439,13 +464,13 @@ function renderMap(){
   var names=Object.keys(count),mx=1;names.forEach(function(k){if(count[k]>mx)mx=count[k];});
   var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
   function fill(n,minT){if(!n)return'#131c2b';var t=(minT||0)+(1-(minT||0))*(Math.log(n+1)/Math.log(mx+1));return'rgb('+Math.round(base[0]+(full[0]-base[0])*t)+','+Math.round(base[1]+(full[1]-base[1])*t)+','+Math.round(base[2]+(full[2]-base[2])*t)+')';}
-  var svg='<svg viewBox="0 0 '+VB_W+' '+VB_H+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World coverage map">';
+  var svg='<svg viewBox="'+vbStr()+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World coverage map">';
   wpoly.forEach(function(c){var n=count[c.nm]||0;svg+='<path d="'+c.d+'" fill="'+fill(n,0.16)+'" data-c="'+esc(c.nm)+'"></path>';});
   var dots=Object.keys(sll);
   dots.forEach(function(nm){var s=sll[nm];if(!s[2])return;var lon=s[0]/s[2],lat=s[1]/s[2],n=count[nm]||0;
     var r=Math.max(0.8,Math.min(3.0,0.6+Math.log(n+1)*0.45));
     svg+='<circle cx="'+(lon+180).toFixed(1)+'" cy="'+(LAT_TOP-lat).toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+fill(n,0.55)+'" data-c="'+esc(nm)+'"></circle>';});
-  svg+='</svg>';host.innerHTML=svg;
+  svg+='</svg>';host.innerHTML=svg;wireZoom(host);
   // caption, legend, note
   var litCount=names.length;
   document.getElementById('mapCap').innerHTML=mapMode==='guesses'
@@ -453,7 +478,7 @@ function renderMap(){
     :('Countries the game has <b>targeted</b> — <b>'+litCount+'</b> lit'+(curSeason!==null?' this season':'')+'. Brighter = more rounds. Click a country for its rounds.');
   document.getElementById('mapLegend').innerHTML='<span>fewer</span><span class="ramp" style="background:linear-gradient(90deg,'+fill(1,0.16)+','+fill(mx,0.16)+')"></span><span>more</span> &middot; <b>'+fmtN(mx)+'</b> max'+
     (dots.length?(' &middot; <span class="dot"></span> small territories shown as dots'):'');
-  host.onmousemove=function(e){var el=e.target.closest('[data-c]');if(!el){hideTip();return;}var c=el.getAttribute('data-c'),n=count[c]||0;
+  host.onmousemove=function(e){if(dragging){hideTip();return;}var el=e.target.closest('[data-c]');if(!el){hideTip();return;}var c=el.getAttribute('data-c'),n=count[c]||0;
     var body=n?(fmtN(n)+(mapMode==='guesses'?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(mapMode==='guesses'?'visitors':'rounds')+'</span>'):('no '+(mapMode==='guesses'?'guesses':'rounds')+(curSeason!==null?' this season':''));
     showTip('<b>'+esc(c)+'</b><div class="d">'+body+'</div>',e.clientX,e.clientY);};
   host.onmouseleave=hideTip;
@@ -489,16 +514,16 @@ function drawSub(host){
   var count=subData(mapMode,curSeason),mx=1,k;for(k in count)if(count[k]>mx)mx=count[k];
   var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
   function fill(n){var t=0.22+0.78*(Math.log(n+1)/Math.log(mx+1));return'rgb('+Math.round(base[0]+(full[0]-base[0])*t)+','+Math.round(base[1]+(full[1]-base[1])*t)+','+Math.round(base[2]+(full[2]-base[2])*t)+')';}
-  var svg='<svg viewBox="0 0 '+VB_W+' '+VB_H+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World subdivision coverage map">';
+  var svg='<svg viewBox="'+vbStr()+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World subdivision coverage map">';
   for(var w=0;w<wpoly.length;w++)svg+='<path class="base" d="'+wpoly[w].d+'"></path>';
   for(k in count)svg+='<path d="'+SUBpaths[k-1]+'" fill="'+fill(count[k])+'" data-r="'+k+'"></path>';
-  svg+='</svg>';host.innerHTML=svg;
+  svg+='</svg>';host.innerHTML=svg;wireZoom(host);
   var lit=Object.keys(count).length;
   document.getElementById('mapCap').innerHTML=mapMode==='guesses'
     ?('First-level subdivisions <b>guessed in</b> — <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Brighter = more guesses. Click one to see who guessed there.')
     :('First-level subdivisions the game has <b>targeted</b> — <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Click one for its rounds.');
   document.getElementById('mapLegend').innerHTML='<span>fewer</span><span class="ramp" style="background:linear-gradient(90deg,'+fill(1)+','+fill(mx)+')"></span><span>more</span> &middot; <b>'+fmtN(mx)+'</b> max &middot; country borders dimmed';
-  host.onmousemove=function(e){var el=e.target.closest('[data-r]');if(!el){hideTip();return;}var kk=+el.getAttribute('data-r'),rg=SUB.r[kk-1],n=count[kk]||0;
+  host.onmousemove=function(e){if(dragging){hideTip();return;}var el=e.target.closest('[data-r]');if(!el){hideTip();return;}var kk=+el.getAttribute('data-r'),rg=SUB.r[kk-1],n=count[kk]||0;
     showTip('<b>'+esc(rg.nm)+'</b><div class="d">'+esc(rg.c)+' &middot; '+fmtN(n)+(mapMode==='guesses'?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(mapMode==='guesses'?'visitors':'rounds')+'</span></div>',e.clientX,e.clientY);};
   host.onmouseleave=hideTip;
 }
@@ -568,7 +593,10 @@ function renderGrid(d){
        '<button data-maplevel="country" aria-pressed="'+(mapLevel==='country')+'">Countries</button>'+
        '<button data-maplevel="sub" aria-pressed="'+(mapLevel==='sub')+'">Subdivisions</button></div>'+
        '<span class="cap" id="mapCap"></span></div>'+
-     '<div class="mapwrap" id="mapBox"></div><div class="maplegend" id="mapLegend"></div></section>';
+     '<div class="mapwrap"><div class="mapsvg" id="mapBox"></div>'+
+       '<div class="mapctl"><button data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button><button data-zoom="out" aria-label="Zoom out" title="Zoom out">&minus;</button><button data-zoom="reset" aria-label="Reset zoom" title="Reset zoom">&#8634;</button></div></div>'+
+     '<div class="maplegend" id="mapLegend"></div>'+
+     '<div class="mapnote">Scroll or pinch to zoom &middot; drag to pan &middot; or use the buttons.</div></section>';
   // targets: countries
   h+='<section class="card wide" id="cCountries"><h2>Countries the game has visited</h2>'+
      '<div class="cap"><b>'+d.countryList.length+'</b> countries targeted across '+fmtN(landRounds)+' rounds'+(d.openSea?(' &middot; <b>'+d.openSea+'</b> more out at open sea'):'')+'.</div>'+
@@ -755,6 +783,8 @@ document.addEventListener('mousedown',function(e){if(!e.target.closest('#combo')
 
 // global clicks: player links, map-mode toggle, bar drill-downs
 document.addEventListener('click',function(e){
+  var _dm=dragMoved;dragMoved=false;
+  var zb=e.target.closest('[data-zoom]');if(zb){zoomBtn(zb.getAttribute('data-zoom'));return;}
   var pk=e.target.closest('[data-pick]');
   if(pk){e.preventDefault();closeVPop();selectPlayer(pk.getAttribute('data-pick'),true);return;}
   var mm=e.target.closest('[data-mapmode]');
@@ -767,12 +797,12 @@ document.addEventListener('click',function(e){
     else showVisitors('Who guessed in '+name+(country?(', '+country):''),function(i){var gi=GSUB[i];return gsubN[gi]===name&&gsubC[gi]===country;},e.clientX,e.clientY);
     return;}
   var mc=e.target.closest('#mapBox [data-c]');
-  if(mc){var c=mc.getAttribute('data-c');hideTip();
+  if(mc){if(_dm)return;var c=mc.getAttribute('data-c');hideTip();
     if(mapMode==='guesses')showVisitors('Who guessed in '+c,function(i){return gsubC[GSUB[i]]===c;},e.clientX,e.clientY);
     else showRounds(c,e.clientX,e.clientY);
     return;}
   var sr=e.target.closest('#mapBox [data-r]');
-  if(sr){var rk=+sr.getAttribute('data-r');hideTip();
+  if(sr){if(_dm)return;var rk=+sr.getAttribute('data-r');hideTip();
     if(mapMode==='guesses')showVisitors('Who guessed in '+SUB.r[rk-1].nm+', '+SUB.r[rk-1].c,function(i){return i<SGN&&GSUB2[i]===rk;},e.clientX,e.clientY);
     else showSubRounds(rk,e.clientX,e.clientY);
     return;}
