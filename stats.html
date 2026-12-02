@@ -126,6 +126,8 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .mapctl button{width:28px;height:28px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);color:var(--muted);font-size:17px;font-weight:700;border-radius:7px;cursor:pointer;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
 .mapctl button:hover{color:var(--ink);border-color:var(--faint)}
 .mapnote{color:var(--faint);font-size:11px;margin-top:7px}
+.mapsearch{margin:2px 0 11px}
+.mapsearch .combo{max-width:430px;margin:0}
 .mapwrap path{stroke:#0a0f18;stroke-width:.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;cursor:pointer;transition:fill .18s var(--ease)}
 .mapwrap path:hover{stroke:#fff;stroke-width:1.6}
 .mapwrap circle{stroke:#0a0f18;stroke-width:.6;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .18s var(--ease)}
@@ -487,7 +489,7 @@ function renderMap(){
 }
 
 // ---- subdivision level (lazy-loaded admin-1 geometry) ----
-var SUB=null,GSUB2=null,SGN=0,subLoading=false,SUBbb=null,curSubCount=null,subHover=0;
+var SUB=null,GSUB2=null,SGN=0,subLoading=false,SUBbb=null,curSubCount=null,subHover=0,subPick=0,rActive=-1;
 function initSub(){
   SUB=window.TPG_SUB;var s=SUB.gsub,w=SUB.gw,n=SUB.gN||0;GSUB2=new Int32Array(n);var pos=0;
   for(var i=0;i<n;i++){var v=0;for(var c=0;c<w;c++){v=v*64+(AMAP[s.charAt(pos++)]||0);}GSUB2[i]=v;}
@@ -541,6 +543,7 @@ function drawSub(){
   var vmnLon=vb.x-180,vmxLon=vb.x+vb.w-180,vmxLat=LAT_TOP-vb.y,vmnLat=LAT_TOP-(vb.y+vb.h);
   for(k in count){var i=k-1,bb=SUBbb[i];if(!bb||bb[2]<vmnLon||bb[0]>vmxLon||bb[3]<vmnLat||bb[1]>vmxLat)continue;
     ctx.fillStyle=fill(count[k]);ctx.beginPath();traceRings(ctx,SUB.r[i].g,PX,PY);ctx.fill('evenodd');ctx.stroke();}
+  if(subPick&&count[subPick]){ctx.strokeStyle='#ffd166';ctx.lineWidth=2.4;ctx.beginPath();traceRings(ctx,SUB.r[subPick-1].g,PX,PY);ctx.stroke();}
   if(subHover&&count[subHover]){ctx.strokeStyle='#fff';ctx.lineWidth=1.8;ctx.beginPath();traceRings(ctx,SUB.r[subHover-1].g,PX,PY);ctx.stroke();}
   var lit=Object.keys(count).length;
   document.getElementById('mapCap').innerHTML=mapMode==='guesses'
@@ -572,6 +575,33 @@ function showSubRounds(k,x,y){var rg=SUB.r[k-1],ts=(SUB&&SUB.ts)||{},rs=[];
 function syncMapToggles(){var t=document.getElementById('cMap');if(!t)return;
   t.querySelectorAll('[data-mapmode]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-mapmode')===mapMode));});
   t.querySelectorAll('[data-maplevel]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-maplevel')===mapLevel));});}
+// ---- subdivision search (jump the map to a named region) ----
+function rSearch(q){q=(q||'').trim().toLowerCase();if(!q||!SUB||!curSubCount)return [];
+  var pre=[],sub=[];for(var k in curSubCount){var nm=(SUB.r[k-1].nm||'').toLowerCase(),ix=nm.indexOf(q);if(ix===0)pre.push(+k);else if(ix>0)sub.push(+k);}
+  function byC(a,b){return (curSubCount[b]||0)-(curSubCount[a]||0);}pre.sort(byC);sub.sort(byC);return pre.concat(sub).slice(0,40);}
+function renderRMenu(){var rq=document.getElementById('rq'),m=document.getElementById('rmenu');if(!rq||!m)return;var q=rq.value;rActive=-1;
+  if(!q.trim()){m.hidden=true;return;}var res=rSearch(q);
+  if(!res.length)m.innerHTML='<div class="none">No subdivision matches &ldquo;'+esc(q.trim())+'&rdquo; here.</div>';
+  else m.innerHTML=res.map(function(k,ix){var rg=SUB.r[k-1];return'<div class="crow" role="option" data-rk="'+k+'" id="ropt'+ix+'"><span class="cn">'+hl(rg.nm,q)+'</span><span class="cx">'+esc(rg.c)+' &middot; '+fmtN(curSubCount[k]||0)+'</span></div>';}).join('');
+  m.hidden=false;}
+function setRActive(rows){rows.forEach(function(r,j){r.classList.toggle('on',j===rActive);});var r=rows[rActive];if(r)r.scrollIntoView({block:'nearest'});}
+function gotoRegion(k){var bb=SUBbb&&SUBbb[k-1];if(!bb)return;
+  var x0=bb[0]+180,x1=bb[2]+180,y0=LAT_TOP-bb[3],y1=LAT_TOP-bb[1];
+  var w=Math.max(x1-x0,(y1-y0)*(VB_W/VB_H))*2.6;
+  mapVB=clampVB({x:(x0+x1)/2-w/2,y:(y0+y1)/2-(w*VB_H/VB_W)/2,w:w,h:w*VB_H/VB_W});
+  subPick=k;applyVB();
+  var rq=document.getElementById('rq');if(rq)rq.value=SUB.r[k-1].nm;var m=document.getElementById('rmenu');if(m)m.hidden=true;
+  var rc=document.getElementById('rclear');if(rc)rc.hidden=false;}
+function wireMapSearch(){var rq=document.getElementById('rq');if(!rq)return;
+  rq.addEventListener('input',function(){document.getElementById('rclear').hidden=!rq.value;renderRMenu();});
+  rq.addEventListener('focus',function(){if(rq.value.trim())renderRMenu();});
+  rq.addEventListener('keydown',function(e){var m=document.getElementById('rmenu'),rows=m.querySelectorAll('.crow');
+    if(e.key==='ArrowDown'){e.preventDefault();rActive=Math.min(rows.length-1,rActive+1);setRActive(rows);}
+    else if(e.key==='ArrowUp'){e.preventDefault();rActive=Math.max(0,rActive-1);setRActive(rows);}
+    else if(e.key==='Enter'){e.preventDefault();var pk=(rActive>=0&&rows[rActive])?rows[rActive]:rows[0];if(pk)gotoRegion(+pk.getAttribute('data-rk'));}
+    else if(e.key==='Escape'){m.hidden=true;}});
+  document.getElementById('rclear').addEventListener('click',function(){rq.value='';document.getElementById('rclear').hidden=true;document.getElementById('rmenu').hidden=true;subPick=0;if(mapLevel==='sub'&&SUB)drawSub();rq.focus();});
+  document.getElementById('rmenu').addEventListener('mousedown',function(e){var r=e.target.closest('.crow');if(!r)return;e.preventDefault();gotoRegion(+r.getAttribute('data-rk'));});}
 
 // ---- visitor / rounds drill-down popover ----
 var vpop=null;
@@ -628,6 +658,7 @@ function renderGrid(d){
        '<button data-maplevel="country" aria-pressed="'+(mapLevel==='country')+'">Countries</button>'+
        '<button data-maplevel="sub" aria-pressed="'+(mapLevel==='sub')+'">Subdivisions</button></div>'+
        '<span class="cap" id="mapCap"></span></div>'+
+     '<div class="mapsearch" id="mapSearch"'+(mapLevel==='sub'?'':' hidden')+'><div class="combo" id="rcombo"><div class="combo-in"><span class="mag" aria-hidden="true">&#9906;</span><input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rmenu" placeholder="Find a subdivision on the map&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a subdivision"><button class="pbtn" id="rclear" hidden>Clear</button></div><div class="menu" id="rmenu" role="listbox" aria-label="Subdivisions" hidden></div></div></div>'+
      '<div class="mapwrap"><div class="mapsvg" id="mapBox"></div>'+
        '<div class="mapctl"><button data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button><button data-zoom="out" aria-label="Zoom out" title="Zoom out">&minus;</button><button data-zoom="reset" aria-label="Reset zoom" title="Reset zoom">&#8634;</button></div></div>'+
      '<div class="maplegend" id="mapLegend"></div>'+
@@ -657,6 +688,7 @@ function renderGrid(d){
   h+='<section class="card wide" id="cSeasons"><h2>Season by season</h2><div class="cap">All '+seasons.length+' seasons'+(d.sel!==null?' &middot; Season '+d.sel+' is highlighted':'')+'.</div><div style="overflow-x:auto"><table class="stbl" id="seasonTbl"></table></div></section>';
   g.innerHTML=h;
   renderMap();
+  wireMapSearch();
   wireMore(document.getElementById('cCountries'));
   wireMore(document.getElementById('cSub'));
   wireMore(document.getElementById('cGuess'));
@@ -814,7 +846,7 @@ pq.addEventListener('keydown',function(e){
   else if(e.key==='Escape'){closeMenu();}});
 document.getElementById('menu').addEventListener('mousedown',function(e){var r=e.target.closest('.crow');if(!r)return;e.preventDefault();pickPlayer(+r.getAttribute('data-i'));});
 document.getElementById('pclear').addEventListener('click',clearPlayer);
-document.addEventListener('mousedown',function(e){if(!e.target.closest('#combo'))closeMenu();});
+document.addEventListener('mousedown',function(e){if(!e.target.closest('#combo'))closeMenu();if(!e.target.closest('#rcombo')){var rm=document.getElementById('rmenu');if(rm)rm.hidden=true;}});
 
 // global clicks: player links, map-mode toggle, bar drill-downs
 document.addEventListener('click',function(e){
@@ -825,7 +857,7 @@ document.addEventListener('click',function(e){
   var mm=e.target.closest('[data-mapmode]');
   if(mm){mapMode=mm.getAttribute('data-mapmode');syncMapToggles();renderMap();return;}
   var ml=e.target.closest('[data-maplevel]');
-  if(ml){mapLevel=ml.getAttribute('data-maplevel');syncMapToggles();renderMap();return;}
+  if(ml){mapLevel=ml.getAttribute('data-maplevel');syncMapToggles();var ms=document.getElementById('mapSearch');if(ms)ms.hidden=(mapLevel!=='sub');renderMap();return;}
   var bv=e.target.closest('[data-vk]');
   if(bv){var kind=bv.getAttribute('data-vkind'),name=bv.getAttribute('data-vk'),country=bv.getAttribute('data-vcountry')||'';
     if(kind==='country')showVisitors('Who guessed in '+name,function(i){return gsubC[GSUB[i]]===name;},e.clientX,e.clientY);
