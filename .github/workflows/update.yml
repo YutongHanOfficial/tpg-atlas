@@ -2,7 +2,8 @@ name: Update TPG data
 
 # Refreshes the current round (live.js) and rebuilds the finalized dataset
 # (points.js) when a round closes. When points.js changes, also regenerates
-# the stats page's region data (stats_geo.js) via gen_geo.py. Runs on a
+# the stats page's region data via gen_geo.py: stats_geo.js (country + first
+# level) and stats_geo2.js (second level, from the shapes in sub2/). Runs on a
 # schedule and on demand.
 on:
   schedule:
@@ -38,7 +39,7 @@ jobs:
           key: geo-cities5000-admin1-ne50m-v2
       - name: Build data from travelpicsgame.com
         run: python build_data.py
-      - name: Regenerate region stats (stats_geo.js) when points.js changed
+      - name: Regenerate region stats (stats_geo.js + stats_geo2.js) when points.js changed
         continue-on-error: true
         env:
           FORCE_GEO: ${{ github.event.inputs.force_geo }}
@@ -53,7 +54,7 @@ jobs:
         run: |
           git config user.name "tpg-data-bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add points.js live.js ver.js stats_geo.js
+          git add points.js live.js ver.js stats_geo.js stats_geo2.js
           if git diff --cached --quiet; then
             echo "No data changes."
           else

@@ -202,7 +202,7 @@ class Geocoder:
         print("admin1 entries:", len(self.admin1))
 
         czip = dl(GEO + "cities5000.zip", os.path.join(data_dir, "cities5000.zip"))
-        lat, lon, cc, a1c = [], [], [], []
+        lat, lon, cc, a1c, name, pop = [], [], [], [], [], []
         with zipfile.ZipFile(czip) as z:
             with z.open("cities5000.txt") as fh:
                 for raw in io.TextIOWrapper(fh, encoding="utf-8"):
@@ -214,8 +214,10 @@ class Geocoder:
                     except ValueError:
                         continue
                     lat.append(la); lon.append(lo); cc.append(p[8]); a1c.append(p[10])
+                    name.append(p[1]); pop.append(int(p[14]) if len(p) > 14 and p[14].isdigit() else 0)
         self.lat = np.array(lat); self.lon = np.array(lon)
         self.cc = np.array(cc, dtype=object); self.a1c = np.array(a1c, dtype=object)
+        self.name = name; self.pop = np.array(pop)   # town names + populations (build_sub2.py names unnamed units by them)
         print("cities:", len(self.lat))
         by_cc = {}
         for i, c in enumerate(self.cc):
@@ -304,6 +306,119 @@ class Geocoder:
         return self.nearest_admin1(la, lo, iso, strict=True), self.ISO2[iso], src
 
 
+# ---------------- second level (sub2/<CC>.js shapes from build_sub2.py) ----------------
+SUB2_NEAR = 0.15   # a point outside every unit (coastline/border slack) takes the nearest unit within this many degrees
+
+
+def _pip_many(px, py, ring):
+    """Even-odd point-in-ring for many points at once. ring: (m,2) array."""
+    x1 = ring[:, 0]; y1 = ring[:, 1]; x2 = np.roll(x1, -1); y2 = np.roll(y1, -1)
+    dy = y2 - y1; slope = (x2 - x1) / np.where(dy == 0.0, 1.0, dy)
+    out = np.zeros(len(px), dtype=bool)
+    step = max(1, 4_000_000 // max(1, len(x1)))
+    for s in range(0, len(px), step):
+        X = px[s:s + step, None]; Y = py[s:s + step, None]
+        cond = (y1 > Y) != (y2 > Y)
+        out[s:s + step] = (np.count_nonzero(cond & (X < x1 + (Y - y1) * slope), axis=1) & 1) == 1
+    return out
+
+
+def _seg_dist2(x, y, r, kx):
+    """Squared distance (degrees, longitude scaled by kx) from (x, y) to a closed ring's edges."""
+    ax = (r[:, 0] - x) * kx; ay = r[:, 1] - y
+    bx = np.roll(ax, -1); by = np.roll(ay, -1); dx = bx - ax; dy = by - ay; dd = dx * dx + dy * dy
+    t = np.clip(-(ax * dx + ay * dy) / np.where(dd == 0.0, 1.0, dd), 0.0, 1.0)
+    px = ax + t * dx; py = ay + t * dy
+    return float(np.min(px * px + py * py))
+
+
+def load_sub2(path):
+    t = open(path, encoding="utf-8").read()
+    return json.loads(t[t.index("(") + 1: t.rindex(")")])
+
+
+def assign_sub2(lat, lon, isos, sub2_dir, files):
+    """Second-level unit for each point, inside the country the first level gave it, using the
+    same shapes the map draws. -> [(cc, unit index) or None]. files caches parsed sub2 files."""
+    out = [None] * len(lat); by = {}
+    for i, cc in enumerate(isos):
+        if cc:
+            by.setdefault(cc, []).append(i)
+    for cc, idx in by.items():
+        if cc not in files:
+            fn = os.path.join(sub2_dir, cc + ".js")
+            files[cc] = load_sub2(fn) if os.path.exists(fn) else None
+        D = files[cc]
+        if not D:
+            continue
+        if "_r" not in D:
+            D["_r"] = []
+            for u in D["u"]:
+                rr = [np.asarray(r, dtype=float) for r in u[3]]; a = np.concatenate(rr)
+                D["_r"].append((rr, a[:, 0].min(), a[:, 1].min(), a[:, 0].max(), a[:, 1].max()))
+        idx = np.array(idx); X = lon[idx]; Y = lat[idx]; got = np.full(len(idx), -1)
+        for k, (rr, x0, y0, x1, y1) in enumerate(D["_r"]):
+            m = np.nonzero((got < 0) & (X >= x0) & (X <= x1) & (Y >= y0) & (Y <= y1))[0]
+            if not len(m):
+                continue
+            ins = np.zeros(len(m), dtype=bool)
+            for r in rr:
+                ins ^= _pip_many(X[m], Y[m], r)
+            got[m[ins]] = k
+        for j in np.nonzero(got < 0)[0]:
+            x, y = float(X[j]), float(Y[j]); kx = max(0.2, math.cos(math.radians(y))); pad = SUB2_NEAR / kx
+            best, bk = SUB2_NEAR ** 2, -1
+            for k, (rr, x0, y0, x1, y1) in enumerate(D["_r"]):
+                if x < x0 - pad or x > x1 + pad or y < y0 - SUB2_NEAR or y > y1 + SUB2_NEAR:
+                    continue
+                for r in rr:
+                    d = _seg_dist2(x, y, r, kx)
+                    if d < best:
+                        best, bk = d, k
+            got[j] = bk
+        for j, i in enumerate(idx):
+            if got[j] >= 0:
+                out[i] = (cc, int(got[j]))
+    return out
+
+
+def write_sub2(path, guesses, gisos, rounds, gen, names):
+    """stats_geo2.js: every guess's (and round target's) second-level unit, for the stats page's
+    "Second-level" map + list. Units listed once (1-based ids, u[0] = null): [cc, name, first-level
+    parent, lon, lat, index in sub2/<cc>.js]. cs: per country [file bytes, unit kind, country name]."""
+    sub2_dir = os.path.join(os.path.dirname(os.path.abspath(path)), "sub2")
+    if not os.path.isdir(sub2_dir):
+        print("no sub2/ folder - second level skipped"); return
+    files = {}
+    ga = assign_sub2(np.array([g[0] for g in guesses], dtype=float), np.array([g[1] for g in guesses], dtype=float),
+                     gisos, sub2_dir, files)
+    rr = [r for r in rounds if not r.get("water") and r.get("country")]
+    ta = assign_sub2(np.array([r["latitude"] for r in rr], dtype=float), np.array([r["longitude"] for r in rr], dtype=float),
+                     [(r.get("country") or "").upper() for r in rr], sub2_dir, files)
+    uid = {}; units = [None]
+
+    def id_of(a):
+        if a is None:
+            return 0
+        if a not in uid:
+            cc, k = a; u = files[cc]["u"][k]
+            uid[a] = len(units); units.append([cc, u[0], u[1], u[2][0], u[2][1], k])
+        return uid[a]
+    ids = [id_of(a) for a in ga]
+    t = {str(int(r["number"])): id_of(a) for r, a in zip(rr, ta) if a}
+    w, packed = pack(ids)
+    cs = {cc: [os.path.getsize(os.path.join(sub2_dir, cc + ".js")), files[cc].get("kind") or "", names.get(cc, cc)]
+          for cc in sorted(set(u[0] for u in units[1:]))}
+    out = {"gen": gen, "gN": len(ids), "w": w, "g": packed, "u": units, "t": t, "cs": cs}
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("window.TPG_GEO2=")
+        json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
+        f.write(";")
+    withc = sum(1 for c in gisos if c and files.get(c))
+    print("second level: %d of %d guesses placed (%d in countries that have shapes), %d units lit, %d of %d round targets | wrote %s"
+          % (sum(1 for x in ids if x), len(ids), withc, len(units) - 1, len(t), len(rr), path))
+
+
 def main():
     data_dir, rounds_src, out_js = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(data_dir, exist_ok=True)
@@ -350,7 +465,7 @@ def main():
         TPG = json.loads(ptxt[ptxt.index("=") + 1: ptxt.rindex(";")])
         guesses = TPG["pts"]
         gsubN = [""]; gsubC = [""]; gsub_idx = {("", ""): 0}
-        gsubIds = []
+        gsubIds = []; gisos = []; name2iso = {v: k for k, v in ISO2.items()}
         cache = {}
         srcN = {"pip": 0, "near": 0, "ocean": 0}
         for g in guesses:
@@ -365,7 +480,7 @@ def main():
             si = gsub_idx.get(sk)
             if si is None:
                 si = len(gsubN); gsub_idx[sk] = si; gsubN.append(sn); gsubC.append(sc)
-            gsubIds.append(si)
+            gsubIds.append(si); gisos.append(name2iso.get(sc, ""))
 
         gsubW, gsub = pack(gsubIds)
         out.update({"gN": len(guesses), "gsubN": gsubN, "gsubC": gsubC, "gsubW": gsubW, "gsub": gsub})
@@ -384,6 +499,13 @@ def main():
         json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
         f.write(";")
     print("wrote", out_js, "cont=%d sub=%d" % (len(cont), len(sub)))
+
+    # 6) second level (counties, districts...) -> stats_geo2.js, using step 5's countries
+    try:
+        write_sub2(os.path.join(os.path.dirname(os.path.abspath(out_js)), "stats_geo2.js"), guesses, gisos, rounds, out["gen"], ISO2)
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        print("second level skipped:", e)
 
 
 if __name__ == "__main__":

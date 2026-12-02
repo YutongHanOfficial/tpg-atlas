@@ -134,6 +134,7 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .maplegend{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--faint);flex-wrap:wrap}
 .maplegend .ramp{height:9px;width:140px;border-radius:5px;border:1px solid var(--line)}
 .maplegend b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.maplegend a{color:var(--muted)}
 .maplegend .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue);vertical-align:middle;margin-right:4px}
 .mapwrap path.base{fill:#101826;stroke:#1b2840;stroke-width:.4;vector-effect:non-scaling-stroke;pointer-events:none}
 .maploading{padding:46px 16px;text-align:center;color:var(--muted);font-size:13px}
@@ -244,7 +245,7 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
       <div id="playerPanel" hidden></div>
     </section>
     <div class="grid" id="grid"></div>
-    <div class="foot">Countries and regions come from matching coordinates to the nearest place (GeoNames). Round targets resolve within their own country; guesses resolve to their nearest populated place's country and first-level subdivision, which can differ from the true side of a border. Map outlines &copy; <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>. <span id="gen"></span></div>
+    <div class="foot">Countries and regions come from matching coordinates to the nearest place (GeoNames). Round targets resolve within their own country; guesses resolve to their nearest populated place's country and first-level subdivision, which can differ from the true side of a border. Second-level subdivisions (counties, districts, municipalities&hellip;) come from placing each guess inside <a href="https://www.geoboundaries.org">geoBoundaries</a> outlines (Runfola et al. 2020), built from the national sources and licences <a href="https://github.com/YutongHanOfficial/tpg-atlas/blob/main/sub2/SOURCES.md">listed here</a>. Map outlines &copy; <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Data from <a href="https://travelpicsgame.com">travelpicsgame.com</a>. <span id="gen"></span></div>
   </main>
 </div>
 
@@ -444,9 +445,15 @@ function mapData(mode,sel){
 // ---- map pan/zoom (SVG viewBox) ----
 var mapVB=null,dragging=false,dragMoved=false,_pts={},_pinch=null,_dragLast=null;
 function vbStr(){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};return v.x.toFixed(2)+' '+v.y.toFixed(2)+' '+v.w.toFixed(2)+' '+v.h.toFixed(2);}
-function clampVB(v){v.w=Math.max(4,Math.min(VB_W,v.w));v.h=v.w*(VB_H/VB_W);v.x=Math.max(0,Math.min(VB_W-v.w,v.x));v.y=Math.max(0,Math.min(VB_H-v.h,v.y));return v;}
-function applyVB(){if(mapLevel==='sub'){drawSub();return;}var s=document.querySelector('#mapBox svg');if(s){s.setAttribute('viewBox',vbStr());rescaleDots();}}
-function zoomAt(px,py,factor){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};var mx=v.x+px*v.w,my=v.y+py*v.h;var nw=v.w*factor;var nv={w:nw,h:nw*(VB_H/VB_W)};nv.x=mx-px*nv.w;nv.y=my-py*nv.h;mapVB=clampVB(nv);applyVB();}
+function minVBW(){return mapLevel==='sub2'?0.5:4;}   // deepest zoom: narrowest viewBox width, in degrees of longitude (second-level outlines hold up closer)
+function clampW(w){return Math.max(minVBW(),Math.min(VB_W,w));}
+function clampVB(v){v.w=clampW(v.w);v.h=v.w*(VB_H/VB_W);v.x=Math.max(0,Math.min(VB_W-v.w,v.x));v.y=Math.max(0,Math.min(VB_H-v.h,v.y));return v;}
+// same centre, width clamped for the current level (switching to a level that can't zoom as deep)
+function reclampVB(v){var cx=v.x+v.w/2,cy=v.y+v.h/2,w=clampW(v.w),h=w*(VB_H/VB_W);return clampVB({x:cx-w/2,y:cy-h/2,w:w,h:h});}
+function applyVB(){if(mapLevel==='sub'){drawSub();return;}if(mapLevel==='sub2'){s2Kick();return;}var s=document.querySelector('#mapBox svg');if(s){s.setAttribute('viewBox',vbStr());rescaleDots();}}
+// clamp the new width BEFORE placing the view: placing it for an unclamped width and clamping after
+// shifted the view toward the bottom-right on every zoom attempt past the limit
+function zoomAt(px,py,factor){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};var mx=v.x+px*v.w,my=v.y+py*v.h;var nw=clampW(v.w*factor);if(Math.abs(nw-v.w)<1e-9)return;var nh=nw*(VB_H/VB_W);mapVB=clampVB({x:mx-px*nw,y:my-py*nh,w:nw,h:nh});applyVB();}
 function zoomBtn(dir){if(dir==='reset'){mapVB=null;applyVB();return;}zoomAt(0.5,0.5,dir==='in'?0.7:1/0.7);}
 function wireZoom(host){
   var svg=host.querySelector('svg,canvas');if(!svg)return;
@@ -455,7 +462,7 @@ function wireZoom(host){
     if(ids.length===1){dragging=true;dragMoved=false;_dragLast={x:e.clientX,y:e.clientY};}
     else if(ids.length>=2){dragging=false;var a=_pts[ids[0]],b=_pts[ids[1]];_pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,v:mapVB||{x:0,y:0,w:VB_W,h:VB_H}};}});
   svg.addEventListener('pointermove',function(e){if(!(e.pointerId in _pts))return;_pts[e.pointerId]={x:e.clientX,y:e.clientY};var ids=Object.keys(_pts),r=svg.getBoundingClientRect();if(!r.width)return;
-    if(ids.length>=2&&_pinch){var a=_pts[ids[0]],b=_pts[ids[1]],nd=Math.hypot(a.x-b.x,a.y-b.y)||1;var mx=((a.x+b.x)/2-r.left)/r.width,my=((a.y+b.y)/2-r.top)/r.height;var pv=_pinch.v,f=_pinch.d/nd,nw=pv.w*f,nh=nw*(VB_H/VB_W);mapVB=clampVB({x:(pv.x+mx*pv.w)-mx*nw,y:(pv.y+my*pv.h)-my*nh,w:nw,h:nh});applyVB();hideTip();dragMoved=true;return;}
+    if(ids.length>=2&&_pinch){var a=_pts[ids[0]],b=_pts[ids[1]],nd=Math.hypot(a.x-b.x,a.y-b.y)||1;var mx=((a.x+b.x)/2-r.left)/r.width,my=((a.y+b.y)/2-r.top)/r.height;var pv=_pinch.v,f=_pinch.d/nd,nw=clampW(pv.w*f),nh=nw*(VB_H/VB_W);mapVB=clampVB({x:(pv.x+mx*pv.w)-mx*nw,y:(pv.y+my*pv.h)-my*nh,w:nw,h:nh});applyVB();hideTip();dragMoved=true;return;}
     if(dragging&&_dragLast){var dx=e.clientX-_dragLast.x,dy=e.clientY-_dragLast.y;if(Math.abs(dx)+Math.abs(dy)>3)dragMoved=true;_dragLast={x:e.clientX,y:e.clientY};var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};mapVB=clampVB({x:v.x-dx*(v.w/r.width),y:v.y-dy*(v.h/r.height),w:v.w,h:v.h});applyVB();hideTip();}});
   function up(e){delete _pts[e.pointerId];var ids=Object.keys(_pts);if(ids.length<2)_pinch=null;if(!ids.length){dragging=false;_dragLast=null;}else{dragging=true;_dragLast={x:_pts[ids[0]].x,y:_pts[ids[0]].y};}}
   svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);svg.addEventListener('pointerleave',function(e){if(!(e.pointerId in _pts))return;up(e);});
@@ -468,6 +475,7 @@ function rescaleDots(){var s=document.querySelector('#mapBox svg');if(!s)return;
 function renderMap(){
   var host=document.getElementById('mapBox');if(!host)return;
   if(mapLevel==='sub'){renderMapSub(host);return;}
+  if(mapLevel==='sub2'){renderMapSub2(host);return;}
   var md=mapData(mapMode,curSeason),count=md.count,sll=md.sll;
   var names=Object.keys(count),mx=1;names.forEach(function(k){if(count[k]>mx)mx=count[k];});
   var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
@@ -596,11 +604,11 @@ function subHitTest(cx,cy){
   for(var k in curSubCount){var i=k-1,bb=SUBbb[i];if(!bb||lon<bb[0]||lon>bb[2]||lat<bb[1]||lat>bb[3])continue;if(pipRings(lon,lat,SUB.r[i].g))return +k;}
   return 0;
 }
-function wireSubEvents(cv){
-  cv.addEventListener('mousemove',function(e){if(dragging){hideTip();return;}var k=subHitTest(e.clientX,e.clientY);
+function wireSubEvents(cv){   // the canvas serves both subdivision levels
+  cv.addEventListener('mousemove',function(e){if(dragging){hideTip();return;}if(mapLevel==='sub2'){s2Move(e);return;}var k=subHitTest(e.clientX,e.clientY);
     if(k!==subHover){subHover=k;drawSub();}
     if(k){var rg=SUB.r[k-1],n=curSubCount[k]||0;showTip('<b>'+esc(rg.nm)+'</b><div class="d">'+esc(rg.c)+' &middot; '+fmtN(n)+(mapMode==='guesses'?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(mapMode==='guesses'?'visitors':'rounds')+'</span></div>',e.clientX,e.clientY);}else hideTip();});
-  cv.addEventListener('mouseleave',function(){if(subHover){subHover=0;drawSub();}hideTip();});
+  cv.addEventListener('mouseleave',function(){if(mapLevel==='sub2'){if(s2Hover||s2HoverU){s2Hover=0;s2HoverU=null;s2Kick();}hideTip();return;}if(subHover){subHover=0;drawSub();}hideTip();});
 }
 function showSubRounds(k,x,y){var rg=SUB.r[k-1],rs=[];
   truth.forEach(function(t){if(curSeason!==null&&t[3]!==curSeason)return;if(!TS||TS[t[2]]!==k)return;rs.push({rn:t[2],n:roundN[t[2]]||0});});
@@ -612,23 +620,188 @@ function showSubRounds(k,x,y){var rg=SUB.r[k-1],rs=[];
 function syncMapToggles(){var t=document.getElementById('cMap');if(!t)return;
   t.querySelectorAll('[data-mapmode]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-mapmode')===mapMode));});
   t.querySelectorAll('[data-maplevel]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-maplevel')===mapLevel));});}
-// ---- subdivision search (jump the map to a named region) ----
-function rSearch(q){q=(q||'').trim().toLowerCase();if(!q||!SUB||!curSubCount)return [];
-  var pre=[],sub=[];for(var k in curSubCount){var nm=(SUB.r[k-1].nm||'').toLowerCase(),ix=nm.indexOf(q);if(ix===0)pre.push(+k);else if(ix>0)sub.push(+k);}
-  function byC(a,b){return (curSubCount[b]||0)-(curSubCount[a]||0);}pre.sort(byC);sub.sort(byC);return pre.concat(sub).slice(0,40);}
+// ---- second level (counties, districts, municipalities...) ----
+// stats_geo2.js (rebuilt with every data update by gen_geo.py) says which unit each guess and round target is
+// in, using the very shapes this map draws: sub2/<CC>.js, one file per country from geoBoundaries
+// (build_sub2.py). Those come to 27 MB, so a country's file loads only once you zoom in on it; until then
+// each unit with guesses is a dot at a point inside it.
+var SUB2V='1',G2=null,G2N=0,GSUB3=null,G2cc=null,g2Loading=false,g2Waiters=[];
+var S2=Object.create(null),S2st=Object.create(null),U2K=Object.create(null),s2Inflight=0;   // S2st: 1 loading, 2 loaded, -1 failed
+var cur2Count=null,c2Key='',c2Cache=null,s2Hover=0,s2HoverU=null,s2Pick=0,s2Dots=[],s2Raf=0;
+var S2_LOAD_W=60,S2_GRID_W=30,S2_BUDGET=6e6;   // outlines load once the view is under 60 degrees wide (~6 MB in flight at most); under 30 every unit is outlined
+function ensureGeo2(cb){
+  if(G2){cb(true);return;}
+  if(g2Waiters.indexOf(cb)<0)g2Waiters.push(cb);if(g2Loading)return;g2Loading=true;
+  function done(ok){g2Loading=false;var w=g2Waiters;g2Waiters=[];w.forEach(function(f){f(ok);});}
+  var s=document.createElement('script');s.src='stats_geo2.js?v='+(window.__pv||'0');s.charset='utf-8';
+  s.onload=function(){if(window.TPG_GEO2&&window.TPG_GEO2.u){initGeo2();done(true);}else done(false);};
+  s.onerror=function(){s.remove();done(false);};
+  document.head.appendChild(s);
+}
+function initGeo2(){
+  var o=window.TPG_GEO2,s=o.g||'',w=o.w||1,n=Math.min(o.gN||0,N),pos=0,i,c,k;
+  GSUB3=new Int32Array(n);for(i=0;i<n;i++){var v=0;for(c=0;c<w;c++)v=v*64+(AMAP[s.charAt(pos++)]||0);GSUB3[i]=v;}
+  G2N=n;o.t=o.t||{};o.cs=o.cs||{};
+  G2cc=Object.create(null);for(k=1;k<o.u.length;k++)(G2cc[o.u[k][0]]||(G2cc[o.u[k][0]]=[])).push(k);
+  G2=o;
+}
+function u2Cn(cc){var c=G2.cs[cc];return(c&&c[2])||cc;}
+function u2Where(id){var u=G2.u[id];return(u[2]&&u[2]!==u[1]?u[2]+', ':'')+u2Cn(u[0]);}   // "Parent, Country"
+function sub2Data(mode,sel){var key=mode+'|'+sel;if(key===c2Key&&c2Cache)return c2Cache;var count=Object.create(null),i,k;
+  if(mode==='guesses'){for(i=0;i<G2N;i++){var p=P[i];if(sel!==null&&p[2]!==sel)continue;k=GSUB3[i];if(k)count[k]=(count[k]||0)+1;}}
+  else truth.forEach(function(t){if(sel!==null&&t[3]!==sel)return;var id=G2.t[t[2]];if(id)count[id]=(count[id]||0)+1;});
+  c2Key=key;c2Cache=count;return count;}
+// each sub2/<CC>.js calls this; rings are kept as flat Float32Arrays (lon,lat,lon,lat...) with a box per unit
+window.TPG_SUB2=function(o){
+  if(!o||!o.cc||!o.u)return;var n=o.u.length,R=new Array(n),B=new Float32Array(4*n),cb=[1e9,1e9,-1e9,-1e9],ix=Object.create(null);
+  for(var k=0;k<n;k++){var g=o.u[k][3]||[],rs=[],x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    for(var r=0;r<g.length;r++){var ring=g[r],a=new Float32Array(2*ring.length);
+      for(var j=0;j<ring.length;j++){var x=ring[j][0],y=ring[j][1];a[2*j]=x;a[2*j+1]=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+      rs.push(a);}
+    R[k]=rs;B[4*k]=x0;B[4*k+1]=y0;B[4*k+2]=x1;B[4*k+3]=y1;
+    if(x0<cb[0])cb[0]=x0;if(y0<cb[1])cb[1]=y0;if(x1>cb[2])cb[2]=x1;if(y1>cb[3])cb[3]=y1;
+    ix[o.u[k][0]+'\u0001'+o.u[k][1]]=k;o.u[k][3]=null;}
+  S2[o.cc]={u:o.u,R:R,B:B,bb:cb,ix:ix};S2st[o.cc]=2;s2Kick();};
+function s2Shape(id){   // a lit unit's index in its country's loaded file; -1 if not loaded (or, in a stale cached file, not found)
+  var u=G2.u[id],f=S2[u[0]];if(!f)return -1;if(id in U2K)return U2K[id];
+  var k=u[5],e=f.u[k];if(!e||e[0]!==u[1]||e[1]!==u[2]){var j=f.ix[u[1]+'\u0001'+u[2]];k=j===undefined?-1:j;}
+  U2K[id]=k;return k;}
+function loadS2(cc,bytes){S2st[cc]=1;s2Inflight+=bytes;var s=document.createElement('script');s.src='sub2/'+cc+'.js?v='+SUB2V;s.charset='utf-8';
+  function fin(){s.remove();s2Inflight-=bytes;if(S2st[cc]!==2)S2st[cc]=-1;s2Kick();}
+  s.onload=fin;s.onerror=fin;document.head.appendChild(s);}
+function s2Need(vb){   // load the outlines of countries with lit units in (or near) the view, busiest first
+  if(vb.w>S2_LOAD_W)return;
+  var pad=Math.max(1,vb.w*0.15),x0=vb.x-180-pad,x1=vb.x+vb.w-180+pad,y1=LAT_TOP-vb.y+pad,y0=LAT_TOP-vb.y-vb.h-pad,want=[],cc,j;
+  for(cc in G2cc){if(S2st[cc])continue;var ids=G2cc[cc],n=0;
+    for(j=0;j<ids.length;j++){var u=G2.u[ids[j]];if(u[3]>=x0&&u[3]<=x1&&u[4]>=y0&&u[4]<=y1)n++;}
+    if(n)want.push([cc,n]);}
+  want.sort(function(a,b){return b[1]-a[1];});
+  for(j=0;j<want.length;j++){var c=G2.cs[want[j][0]],b=c?c[0]:1e5;if(s2Inflight>0&&s2Inflight+b>S2_BUDGET)break;loadS2(want[j][0],b);}
+}
+// redraw on the next frame (pan/zoom/hover/file loads coalesce); the timeout covers a page that isn't painting
+function s2Kick(){if(s2Raf)return;s2Raf=1;function run(){if(!s2Raf)return;s2Raf=0;if(mapLevel==='sub2'&&G2)drawSub2();}requestAnimationFrame(run);setTimeout(run,120);}
+function traceFlat(ctx,R,PX,PY){for(var r=0;r<R.length;r++){var a=R[r],n=a.length;if(n<6)continue;ctx.moveTo(PX(a[0]),PY(a[1]));for(var j=2;j<n;j+=2)ctx.lineTo(PX(a[j]),PY(a[j+1]));ctx.closePath();}}
+function pipFlat(lon,lat,R){var inside=false;for(var r=0;r<R.length;r++){var a=R[r],n=a.length;for(var i=0,j=n-2;i<n;j=i,i+=2){var xi=a[i],yi=a[i+1],xj=a[j],yj=a[j+1];if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside;}}return inside;}
+function renderMapSub2(host){
+  if(!G2){host.innerHTML='<div class="maploading">Loading second-level subdivisions&hellip;</div>';document.getElementById('mapCap').textContent='Loading second-level subdivisions…';document.getElementById('mapLegend').innerHTML='';}
+  ensureGeo2(function(ok){if(mapLevel!=='sub2')return;var h=document.getElementById('mapBox');if(!h)return;
+    if(!ok){h.innerHTML='<div class="maploading">Could not load second-level subdivisions — try again.</div>';return;}drawSub2();});
+}
+function drawSub2(){
+  var host=document.getElementById('mapBox');if(!host||!G2)return;
+  host.onmousemove=null;host.onmouseleave=null;
+  var cv=subCanvas();if(!cv)return;
+  var cssW=host.clientWidth||700,cssH=Math.max(1,Math.round(cssW*VB_H/VB_W)),dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(cssW*dpr)||cv.height!==Math.round(cssH*dpr)){cv.width=Math.round(cssW*dpr);cv.height=Math.round(cssH*dpr);cv.style.height=cssH+'px';}
+  var ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,cssW,cssH);
+  var vb=vbCur(),sx=cssW/vb.w,sy=cssH/vb.h,x0=vb.x-180,x1=x0+vb.w,y1=LAT_TOP-vb.y,y0=y1-vb.h;
+  function PX(lon){return (lon-x0)*sx;}
+  function PY(lat){return (y1-lat)*sy;}
+  function vis(B,i){return B[i+2]>=x0&&B[i]<=x1&&B[i+3]>=y0&&B[i+1]<=y1;}
+  var count=sub2Data(mapMode,curSeason),mx=1,k,cc,f;cur2Count=count;for(k in count)if(count[k]>mx)mx=count[k];
+  var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
+  function fill(n){var t=0.22+0.78*(Math.log(n+1)/Math.log(mx+1));return'rgb('+Math.round(base[0]+(full[0]-base[0])*t)+','+Math.round(base[1]+(full[1]-base[1])*t)+','+Math.round(base[2]+(full[2]-base[2])*t)+')';}
+  ctx.lineJoin='round';ctx.fillStyle='#101826';ctx.strokeStyle='#1b2840';ctx.lineWidth=0.5;
+  for(var w2=0;w2<WORLD.length;w2++){if(!WORLD[w2].nm)continue;ctx.beginPath();traceRings(ctx,WORLD[w2].g,PX,PY);ctx.fill('evenodd');ctx.stroke();}
+  if(vb.w<=S2_GRID_W){ctx.strokeStyle='#243450';ctx.lineWidth=0.5;   // zoomed in: every unit of the loaded countries, so the ones nobody guessed in show too
+    for(cc in S2){f=S2[cc];if(!vis(f.bb,0))continue;ctx.beginPath();for(k=0;k<f.R.length;k++)if(vis(f.B,4*k))traceFlat(ctx,f.R[k],PX,PY);ctx.stroke();}}
+  ctx.lineWidth=0.6;ctx.strokeStyle='#0a0f18';
+  var tiny=[];
+  for(k in count){var id=+k,u=G2.u[id],sk=s2Shape(id);
+    if(sk<0){if(u[3]>=x0&&u[3]<=x1&&u[4]>=y0&&u[4]<=y1)tiny.push(id);continue;}
+    f=S2[u[0]];var i4=4*sk;if(!vis(f.B,i4))continue;
+    if((f.B[i4+2]-f.B[i4])*sx<3&&(f.B[i4+3]-f.B[i4+1])*sy<3){tiny.push(id);continue;}
+    ctx.fillStyle=fill(count[k]);ctx.beginPath();traceFlat(ctx,f.R[sk],PX,PY);ctx.fill('evenodd');ctx.stroke();}
+  // dots: units not outlined yet, or too small to see at this zoom; busiest first, one per few pixels
+  s2Dots=[];subWH=[cssW,cssH];var occ=Object.create(null);
+  tiny.sort(function(a,b){return count[b]-count[a]||a-b;});
+  tiny.forEach(function(id){var u=G2.u[id],x=PX(u[3]),y=PY(u[4]),gx=Math.floor(x/DOT_GAP),gy=Math.floor(y/DOT_GAP);
+    for(var a=-1;a<=1;a++)for(var b=-1;b<=1;b++){var l=occ[(gx+a)+','+(gy+b)];if(l)for(var m=0;m<l.length;m++)if(Math.abs(l[m][0]-x)<DOT_GAP&&Math.abs(l[m][1]-y)<DOT_GAP)return;}
+    (occ[gx+','+gy]||(occ[gx+','+gy]=[])).push([x,y]);s2Dots.push([id,x,y]);
+    ctx.fillStyle=fill(count[id]);ctx.beginPath();ctx.arc(x,y,DOT_R,0,2*Math.PI);ctx.fill();ctx.stroke();});
+  function outline(id,col,lw){var d=null,i;for(i=0;i<s2Dots.length;i++)if(s2Dots[i][0]===id){d=s2Dots[i];break;}
+    var sk=d?-1:s2Shape(id);if(!d&&sk<0)return;
+    ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();if(d)ctx.arc(d[1],d[2],DOT_R+1.6,0,2*Math.PI);else traceFlat(ctx,S2[G2.u[id][0]].R[sk],PX,PY);ctx.stroke();}
+  if(s2HoverU&&S2[s2HoverU[0]]){ctx.strokeStyle='#8da2c6';ctx.lineWidth=1.2;ctx.beginPath();traceFlat(ctx,S2[s2HoverU[0]].R[s2HoverU[1]],PX,PY);ctx.stroke();}
+  if(s2Pick&&count[s2Pick])outline(s2Pick,'#ffd166',2.4);
+  if(s2Hover&&count[s2Hover])outline(s2Hover,'#fff',1.8);
+  s2Need(vb);
+  var loading=0;for(cc in S2st)if(S2st[cc]===1)loading++;
+  var lit=Object.keys(count).length,far=vb.w>S2_LOAD_W;
+  document.getElementById('mapCap').innerHTML=mapMode==='guesses'
+    ?('Second-level subdivisions (counties, districts, municipalities&hellip;) <b>guessed in</b> &mdash; <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Brighter = more guesses. Click one to see who guessed there.')
+    :('Second-level subdivisions the game has <b>targeted</b> &mdash; <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Click one for its rounds.');
+  document.getElementById('mapLegend').innerHTML='<span>fewer</span><span class="ramp" style="background:linear-gradient(90deg,'+fill(1)+','+fill(mx)+')"></span><span>more</span> &middot; <b>'+fmtN(mx)+'</b> max'+
+    (far?' &middot; <span class="dot"></span> one dot per subdivision &mdash; <b>zoom in for outlines</b>':(s2Dots.length?' &middot; <span class="dot"></span> tiny ones shown as dots':''))+
+    (loading?' &middot; loading outlines&hellip;':'')+
+    ' &middot; outlines: <a href="https://www.geoboundaries.org" target="_blank" rel="noopener">geoBoundaries</a>';
+}
+function s2At(cx,cy){   // pointer -> [lon, lat, canvas x, canvas y]
+  var host=document.getElementById('mapBox'),cv=host&&host.querySelector('canvas');if(!cv)return null;var r=cv.getBoundingClientRect();if(!r.width)return null;
+  var vb=vbCur(),fx=(cx-r.left)/r.width,fy=(cy-r.top)/r.height;return[fx*vb.w+vb.x-180,LAT_TOP-(fy*vb.h+vb.y),fx*subWH[0],fy*subWH[1]];}
+function s2HitTest(cx,cy){   // the lit unit under the pointer: dots first (within 7px), then outlines
+  if(!G2||!cur2Count)return 0;var p=s2At(cx,cy);if(!p)return 0;var best=0,bd=49,d;
+  for(d=0;d<s2Dots.length;d++){var dx=s2Dots[d][1]-p[2],dy=s2Dots[d][2]-p[3];if(dx*dx+dy*dy<bd){bd=dx*dx+dy*dy;best=s2Dots[d][0];}}
+  if(best)return best;
+  for(var k in cur2Count){var id=+k,sk=s2Shape(id);if(sk<0)continue;var f=S2[G2.u[id][0]],i4=4*sk;
+    if(p[0]<f.B[i4]||p[0]>f.B[i4+2]||p[1]<f.B[i4+1]||p[1]>f.B[i4+3])continue;if(pipFlat(p[0],p[1],f.R[sk]))return id;}
+  return 0;}
+function s2HitAny(cx,cy){   // any unit of a loaded country once every unit is outlined -> [cc, index] (for naming the empty ones)
+  if(vbCur().w>S2_GRID_W)return null;var p=s2At(cx,cy);if(!p)return null;
+  for(var cc in S2){var f=S2[cc],b=f.bb;if(p[0]<b[0]||p[0]>b[2]||p[1]<b[1]||p[1]>b[3])continue;
+    for(var k=0;k<f.R.length;k++){var i4=4*k;if(p[0]<f.B[i4]||p[0]>f.B[i4+2]||p[1]<f.B[i4+1]||p[1]>f.B[i4+3])continue;if(pipFlat(p[0],p[1],f.R[k]))return[cc,k];}}
+  return null;}
+function s2Move(e){
+  var k=s2HitTest(e.clientX,e.clientY),uu=k?null:s2HitAny(e.clientX,e.clientY),key=uu?uu[0]+uu[1]:'',was=s2HoverU?s2HoverU[0]+s2HoverU[1]:'';
+  if(k!==s2Hover||key!==was){s2Hover=k;s2HoverU=uu;s2Kick();}
+  var g=mapMode==='guesses';
+  if(k){var u=G2.u[k],n=cur2Count[k]||0;showTip('<b>'+esc(u[1])+'</b><div class="d">'+esc(u2Where(k))+' &middot; '+fmtN(n)+(g?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(g?'visitors':'rounds')+'</span></div>',e.clientX,e.clientY);}
+  else if(uu){var x=S2[uu[0]].u[uu[1]];showTip('<b>'+esc(x[0])+'</b><div class="d">'+esc((x[1]&&x[1]!==x[0]?x[1]+', ':'')+u2Cn(uu[0]))+' &middot; no '+(g?'guesses':'rounds')+(curSeason!==null?' this season':'')+'</div>',e.clientX,e.clientY);}
+  else hideTip();}
+function showSub2Rounds(id,x,y){var u=G2.u[id],rs=[];
+  truth.forEach(function(t){if(curSeason!==null&&t[3]!==curSeason)return;if(G2.t[t[2]]!==id)return;rs.push({rn:t[2],n:roundN[t[2]]||0});});
+  if(!rs.length)return;rs.sort(function(a,b){return a.rn-b.rn;});
+  var h='<h4>'+esc(u[1])+'</h4><div class="vsub">'+esc(u2Where(id))+' &middot; '+fmtN(rs.length)+' round'+(rs.length===1?'':'s')+' targeted here'+(curSeason!==null?(' &middot; Season '+curSeason):'')+'</div>';
+  h+=rs.slice(0,20).map(function(r){return'<div class="vrow"><a href="./?round='+r.rn+'">R'+r.rn+' ↗</a><span class="vc">'+fmtN(r.n)+' <small>guesses</small></span></div>';}).join('');
+  if(rs.length>20)h+='<div class="vmore">+ '+fmtN(rs.length-20)+' more</div>';
+  openVPop(h,x,y);}
+function showUnit2Visitors(id,x,y){if(!G2||!G2.u[id])return;showVisitors('Who guessed in '+G2.u[id][1]+', '+u2Where(id),function(i){return i<G2N&&GSUB3[i]===id;},x,y);}
+// "Where guesses land · by second-level subdivision" (fills in once stats_geo2.js is here)
+function g2CardHTML(sel){
+  var c=Object.create(null),tot=0,placed=0,ccs=Object.create(null),i,k;
+  for(i=0;i<G2N;i++){var p=P[i];if(sel!==null&&p[2]!==sel)continue;tot++;k=GSUB3[i];if(k){placed++;c[k]=(c[k]||0)+1;}}
+  var rows=Object.keys(c).map(function(k){var u=G2.u[k];ccs[u[0]]=1;return{id:+k,n:c[k],u:u};}).sort(function(a,b){return b.n-a.n||a.u[1].localeCompare(b.u[1]);});
+  return'<div class="cap">The counties, districts, municipalities and the like that guesses fall in &mdash; <b>'+fmtN(rows.length)+'</b> across <b>'+Object.keys(ccs).length+'</b> countries, holding '+fmtN(placed)+' of '+fmtN(tot)+' guesses (the rest are at sea or in countries with no finer level). Click a bar to see who guessed there.</div>'+
+    barList(rows.map(function(r){var u=r.u;return{label:u[1]+' · '+(u[2]&&u[2]!==u[1]?u[2]:u2Cn(u[0])),n:r.n,vk:String(r.id),vkind:'unit2',
+      tip:'<b>'+esc(u[1])+'</b><div class="d">'+esc(u2Where(r.id))+' &middot; '+fmtN(r.n)+' guess'+(r.n===1?'':'es')+' &middot; '+fmt2(pct(r.n,tot))+'% &middot; <span style="color:var(--faint)">click for visitors</span></div>'};}),rows[0]?rows[0].n:1,'b2',{initial:12});}
+function fillG2Card(ok){var el=document.getElementById('g2body');if(!el)return;
+  if(!ok){el.innerHTML='<div class="cap">Could not load second-level subdivisions &mdash; refresh the page to try again.</div>';return;}
+  el.innerHTML=g2CardHTML(curSeason);var card=document.getElementById('cGuessSub2');wireMore(card);wireTips(card);}
+
+// ---- subdivision search (jump the map to a named region; first or second level) ----
+function rSearch(q){q=foldAcc((q||'').trim());var two=mapLevel==='sub2',cnt=two?cur2Count:curSubCount;if(!q||!cnt||(two?!G2:!SUB))return [];
+  var pre=[],sub=[];for(var k in cnt){var nm=foldAcc(two?G2.u[k][1]:SUB.r[k-1].nm),ix=nm.indexOf(q);if(ix===0)pre.push(+k);else if(ix>0)sub.push(+k);}
+  function byC(a,b){return (cnt[b]||0)-(cnt[a]||0);}pre.sort(byC);sub.sort(byC);return pre.concat(sub).slice(0,40);}
 function renderRMenu(){var rq=document.getElementById('rq'),m=document.getElementById('rmenu');if(!rq||!m)return;var q=rq.value;rActive=-1;
-  if(!q.trim()){m.hidden=true;return;}var res=rSearch(q);
+  if(!q.trim()){m.hidden=true;return;}var res=rSearch(q),two=mapLevel==='sub2',cnt=two?cur2Count:curSubCount;
   if(!res.length)m.innerHTML='<div class="none">No subdivision matches &ldquo;'+esc(q.trim())+'&rdquo; here.</div>';
-  else m.innerHTML=res.map(function(k,ix){var rg=SUB.r[k-1];return'<div class="crow" role="option" data-rk="'+k+'" id="ropt'+ix+'"><span class="cn">'+hl(rg.nm,q)+'</span><span class="cx">'+esc(rg.c)+' &middot; '+fmtN(curSubCount[k]||0)+'</span></div>';}).join('');
+  else m.innerHTML=res.map(function(k,ix){var nm=two?G2.u[k][1]:SUB.r[k-1].nm,wh=two?u2Where(k):SUB.r[k-1].c;
+    return'<div class="crow" role="option" data-rk="'+k+'" id="ropt'+ix+'"><span class="cn">'+hl(nm,q)+'</span><span class="cx">'+esc(wh)+' &middot; '+fmtN(cnt[k]||0)+'</span></div>';}).join('');
   m.hidden=false;}
 function setRActive(rows){rows.forEach(function(r,j){r.classList.toggle('on',j===rActive);});var r=rows[rActive];if(r)r.scrollIntoView({block:'nearest'});}
-function gotoRegion(k){var bb=SUBbb&&SUBbb[k-1];if(!bb)return;
+function gotoRegion(k){var two=mapLevel==='sub2',bb=null;
+  if(two){var u=G2&&G2.u[k];if(!u)return;var sk=s2Shape(k);
+    if(sk>=0){var B=S2[u[0]].B;bb=[B[4*sk],B[4*sk+1],B[4*sk+2],B[4*sk+3]];}else bb=[u[3]-0.25,u[4]-0.25,u[3]+0.25,u[4]+0.25];}   // outline not loaded yet: its inside point
+  else bb=SUBbb&&SUBbb[k-1];
+  if(!bb)return;
   var x0=bb[0]+180,x1=bb[2]+180,y0=LAT_TOP-bb[3],y1=LAT_TOP-bb[1];
-  var w=Math.max(x1-x0,(y1-y0)*(VB_W/VB_H))*2.6;
-  mapVB=clampVB({x:(x0+x1)/2-w/2,y:(y0+y1)/2-(w*VB_H/VB_W)/2,w:w,h:w*VB_H/VB_W});
-  subPick=k;applyVB();
-  var rq=document.getElementById('rq');if(rq)rq.value=SUB.r[k-1].nm;var m=document.getElementById('rmenu');if(m)m.hidden=true;
+  var w=clampW(Math.max(x1-x0,(y1-y0)*(VB_W/VB_H))*2.6),h=w*VB_H/VB_W;   // clamp first, so a small region stays centred
+  mapVB=clampVB({x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2,w:w,h:h});
+  if(two)s2Pick=k;else subPick=k;applyVB();
+  var rq=document.getElementById('rq');if(rq)rq.value=two?G2.u[k][1]:SUB.r[k-1].nm;var m=document.getElementById('rmenu');if(m)m.hidden=true;
   var rc=document.getElementById('rclear');if(rc)rc.hidden=false;}
+function resetMapSearch(){var rq=document.getElementById('rq');if(rq){rq.value='';rq.placeholder=mapLevel==='sub2'?'Find a county, district or municipality…':'Find a subdivision on the map…';}
+  var m=document.getElementById('rmenu');if(m)m.hidden=true;var rc=document.getElementById('rclear');if(rc)rc.hidden=true;subPick=0;s2Pick=0;}
 function wireMapSearch(){var rq=document.getElementById('rq');if(!rq)return;
   rq.addEventListener('input',function(){document.getElementById('rclear').hidden=!rq.value;renderRMenu();});
   rq.addEventListener('focus',function(){if(rq.value.trim())renderRMenu();});
@@ -637,7 +810,7 @@ function wireMapSearch(){var rq=document.getElementById('rq');if(!rq)return;
     else if(e.key==='ArrowUp'){e.preventDefault();rActive=Math.max(0,rActive-1);setRActive(rows);}
     else if(e.key==='Enter'){e.preventDefault();var pk=(rActive>=0&&rows[rActive])?rows[rActive]:rows[0];if(pk)gotoRegion(+pk.getAttribute('data-rk'));}
     else if(e.key==='Escape'){m.hidden=true;}});
-  document.getElementById('rclear').addEventListener('click',function(){rq.value='';document.getElementById('rclear').hidden=true;document.getElementById('rmenu').hidden=true;subPick=0;if(mapLevel==='sub'&&SUB)drawSub();rq.focus();});
+  document.getElementById('rclear').addEventListener('click',function(){rq.value='';document.getElementById('rclear').hidden=true;document.getElementById('rmenu').hidden=true;subPick=0;s2Pick=0;if(mapLevel==='sub'&&SUB)drawSub();else if(mapLevel==='sub2'&&G2)s2Kick();rq.focus();});
   document.getElementById('rmenu').addEventListener('mousedown',function(e){var r=e.target.closest('.crow');if(!r)return;e.preventDefault();gotoRegion(+r.getAttribute('data-rk'));});}
 
 // ---- visitor / rounds drill-down popover ----
@@ -693,9 +866,10 @@ function renderGrid(d){
        '<button data-mapmode="guesses" aria-pressed="'+(mapMode==='guesses')+'">Guesses</button></div>'+
        '<div class="seg sm" role="group" aria-label="Map level">'+
        '<button data-maplevel="country" aria-pressed="'+(mapLevel==='country')+'">Countries</button>'+
-       '<button data-maplevel="sub" aria-pressed="'+(mapLevel==='sub')+'">Subdivisions</button></div>'+
+       '<button data-maplevel="sub" aria-pressed="'+(mapLevel==='sub')+'" title="States, provinces, regions&hellip;">Subdivisions</button>'+
+       '<button data-maplevel="sub2" aria-pressed="'+(mapLevel==='sub2')+'" title="Counties, districts, municipalities&hellip;">Second-level</button></div>'+
        '<span class="cap" id="mapCap"></span></div>'+
-     '<div class="mapsearch" id="mapSearch"'+(mapLevel==='sub'?'':' hidden')+'><div class="combo" id="rcombo"><div class="combo-in"><span class="mag" aria-hidden="true">&#9906;</span><input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rmenu" placeholder="Find a subdivision on the map&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a subdivision"><button class="pbtn" id="rclear" hidden>Clear</button></div><div class="menu" id="rmenu" role="listbox" aria-label="Subdivisions" hidden></div></div></div>'+
+     '<div class="mapsearch" id="mapSearch"'+(mapLevel==='country'?' hidden':'')+'><div class="combo" id="rcombo"><div class="combo-in"><span class="mag" aria-hidden="true">&#9906;</span><input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rmenu" placeholder="'+(mapLevel==='sub2'?'Find a county, district or municipality&hellip;':'Find a subdivision on the map&hellip;')+'" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a subdivision"><button class="pbtn" id="rclear" hidden>Clear</button></div><div class="menu" id="rmenu" role="listbox" aria-label="Subdivisions" hidden></div></div></div>'+
      '<div class="mapwrap"><div class="mapsvg" id="mapBox"></div>'+
        '<div class="mapctl"><button data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button><button data-zoom="out" aria-label="Zoom out" title="Zoom out">&minus;</button><button data-zoom="reset" aria-label="Reset zoom" title="Reset zoom">&#8634;</button></div></div>'+
      '<div class="maplegend" id="mapLegend"></div>'+
@@ -717,7 +891,10 @@ function renderGrid(d){
   // where guesses land — by subdivision (clickable -> visitors)
   h+='<section class="card wide" id="cGuessSub"><h2>Where guesses land &middot; by first-level subdivision</h2>'+
      '<div class="cap">The regions guesses fall in — <b>'+fmtN(d.gRegions.length)+'</b> subdivisions across <b>'+Object.keys(d.gRegionCountries).length+'</b> countries. Click a bar to see who guessed there.</div>'+
-     barList(d.gRegions.map(function(s){return{label:s.name,n:s.n,vk:s.name,vkind:'region',vcountry:s.country,tip:'<b>'+esc(s.name)+'</b><div class="d">'+esc(s.country)+' &middot; '+fmtN(s.n)+' guesses &middot; '+fmt2(pct(s.n,d.glTot))+'% &middot; <span style="color:var(--faint)">click for visitors</span></div>'};}),d.gRegions[0]?d.gRegions[0].n:1,'b2',{initial:12})+'</section>';
+     barList(d.gRegions.map(function(s){return{label:s.name,n:s.n,vk:s.name,vkind:'region',vcountry:s.country,tip:'<b>'+esc(s.name)+'</b><div class="d">'+esc(s.country)+' &middot; '+fmtN(s.n)+' guess'+(s.n===1?'':'es')+' &middot; '+fmt2(pct(s.n,d.glTot))+'% &middot; <span style="color:var(--faint)">click for visitors</span></div>'};}),d.gRegions[0]?d.gRegions[0].n:1,'b2',{initial:12})+'</section>';
+  // where guesses land — by second-level subdivision (stats_geo2.js loads after the page)
+  h+='<section class="card wide" id="cGuessSub2"><h2>Where guesses land &middot; by second-level subdivision</h2><div id="g2body">'+
+     (G2?g2CardHTML(d.sel):'<div class="cap">Loading second-level subdivisions&hellip;</div>')+'</div></section>';
   // accuracy
   h+='<section class="card wide" id="cAcc"><h2>How close do people get?</h2><div class="cap" id="accCap"></div><div id="histoWrap"></div><div class="chips" id="accChips"></div></section>';
   h+='<section class="card" id="cRounds"><h2>Rounds</h2><div class="cap">Participation and difficulty.</div><div class="supers" id="roundSupers"></div></section>';
@@ -730,6 +907,7 @@ function renderGrid(d){
   wireMore(document.getElementById('cSub'));
   wireMore(document.getElementById('cGuess'));
   wireMore(document.getElementById('cGuessSub'));
+  if(G2)wireMore(document.getElementById('cGuessSub2'));else ensureGeo2(fillG2Card);
   renderAccuracy(d);renderRoundSupers(d);renderPlayerSupers(d);renderSeasons(d);
   wireTips(g);
 }
@@ -824,7 +1002,9 @@ function searchPlayers(q){q=(q||'').trim().toLowerCase();
   function byR(a,b){return(PSTAT[b]?PSTAT[b].rounds:0)-(PSTAT[a]?PSTAT[a].rounds:0);}
   pre.sort(byR);sub.sort(byR);return pre.concat(sub).slice(0,40);
 }
-function hl(name,q){q=(q||'').trim();if(!q)return esc(name);var i=name.toLowerCase().indexOf(q.toLowerCase());if(i<0)return esc(name);
+function foldAcc(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();}   // "Košice" -> "kosice"
+function hl(name,q){q=(q||'').trim();if(!q)return esc(name);var i=name.toLowerCase().indexOf(q.toLowerCase());
+  if(i<0){var f=foldAcc(name);if(f.length===name.length)i=f.indexOf(foldAcc(q));}if(i<0)return esc(name);
   return esc(name.slice(0,i))+'<mark>'+esc(name.slice(i,i+q.length))+'</mark>'+esc(name.slice(i+q.length));}
 var comboOpen=false,actIdx=-1,curResults=[];
 function renderMenu(){var pq=document.getElementById('pq'),m=document.getElementById('menu'),q=pq.value;
@@ -894,14 +1074,22 @@ document.addEventListener('click',function(e){
   var mm=e.target.closest('[data-mapmode]');
   if(mm){mapMode=mm.getAttribute('data-mapmode');syncMapToggles();renderMap();return;}
   var ml=e.target.closest('[data-maplevel]');
-  if(ml){mapLevel=ml.getAttribute('data-maplevel');syncMapToggles();var ms=document.getElementById('mapSearch');if(ms)ms.hidden=(mapLevel!=='sub');renderMap();return;}
+  if(ml){var nl=ml.getAttribute('data-maplevel');if(nl===mapLevel)return;mapLevel=nl;syncMapToggles();
+    var ms=document.getElementById('mapSearch');if(ms)ms.hidden=(mapLevel==='country');resetMapSearch();
+    if(mapVB)mapVB=reclampVB(mapVB);   // a level that can't zoom as deep keeps the same centre
+    for(var fc in S2st)if(S2st[fc]===-1)delete S2st[fc];   // retry outline files that failed to load
+    hideTip();renderMap();return;}
   var bv=e.target.closest('[data-vk]');
   if(bv){var kind=bv.getAttribute('data-vkind'),name=bv.getAttribute('data-vk'),country=bv.getAttribute('data-vcountry')||'';
-    if(kind==='country')showVisitors('Who guessed in '+name,function(i){return gsubC[GSUB[i]]===name;},e.clientX,e.clientY);
+    if(kind==='unit2')showUnit2Visitors(+name,e.clientX,e.clientY);
+    else if(kind==='country')showVisitors('Who guessed in '+name,function(i){return gsubC[GSUB[i]]===name;},e.clientX,e.clientY);
     else showVisitors('Who guessed in '+name+(country?(', '+country):''),function(i){var gi=GSUB[i];return gsubN[gi]===name&&gsubC[gi]===country;},e.clientX,e.clientY);
     return;}
   if(e.target.closest('#mapBox')){
     if(_dm)return;
+    if(mapLevel==='sub2'){var uk=s2HitTest(e.clientX,e.clientY);if(uk){hideTip();
+        if(mapMode==='guesses')showUnit2Visitors(uk,e.clientX,e.clientY);else showSub2Rounds(uk,e.clientX,e.clientY);}
+      return;}
     if(mapLevel==='sub'){var rk=subHitTest(e.clientX,e.clientY);if(rk){hideTip();
         if(mapMode==='guesses')showVisitors('Who guessed in '+SUB.r[rk-1].nm+', '+SUB.r[rk-1].c,function(i){return i<SGN&&GSUB2[i]===rk;},e.clientX,e.clientY);
         else showSubRounds(rk,e.clientX,e.clientY);}
@@ -915,7 +1103,7 @@ document.addEventListener('click',function(e){
     return;
   }
   if(vpop&&!e.target.closest('.vpop'))closeVPop();});
-window.addEventListener('resize',function(){if(vpop)closeVPop();if(mapLevel==='sub'&&SUB)drawSub();});
+window.addEventListener('resize',function(){if(vpop)closeVPop();if(mapLevel==='sub'&&SUB)drawSub();else if(mapLevel==='sub2'&&G2)s2Kick();});
 
 document.getElementById('gen').textContent=(GEO.gen?('Regions generated '+GEO.gen+'. '):'')+(meta.generated?('Data '+meta.generated+'.'):'');
 
