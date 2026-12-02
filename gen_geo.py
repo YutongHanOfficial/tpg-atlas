@@ -115,6 +115,14 @@ def load_borders(data_dir):
                 polys.append(rings)
         if polys:
             borders.append((iso, (mnx, mny, mxx, mxy), polys))
+    for src, dst, pt, box in MOVE_PIECES:   # Crimea -> Ukraine
+        for bi, (iso, bb, polys) in enumerate(borders):
+            if iso == src:
+                piece = take_piece(polys, pt, box)
+                if piece is not None:
+                    borders[bi] = (iso, polys_bbox(polys), polys)
+                    borders.append((dst, polys_bbox([piece]), [piece]))
+                    break
     borders.sort(key=lambda b: (b[1][2] - b[1][0]) * (b[1][3] - b[1][1]))
     return borders
 
@@ -127,6 +135,32 @@ def _in_ring(px, py, ring):
     denom = np.where(dy == 0.0, 1.0, dy)
     xint = x1 + (py - y1) * (x2 - x1) / denom
     return (int(np.count_nonzero(cond & (px < xint))) & 1) == 1
+
+
+# Natural Earth's default worldview draws Crimea as a separate piece of Russia. This site follows
+# ISO 3166 and GeoNames, whose towns name every subdivision here and code Crimea's as Ukraine, so
+# that piece is moved to Ukraine (in these borders and in build_world.py's country outlines).
+# Before this a guess in Simferopol took the nearest Russia-coded town and was listed as
+# "Russia / Krasnodar Krai". Each entry: (from, to, (lon, lat) inside the piece, a box the piece
+# must fit in - so a redrawn source file can never hand over more than Crimea).
+MOVE_PIECES = [("RU", "UA", (34.10, 44.95), (32.0, 44.0, 37.0, 46.5))]
+
+
+def take_piece(polys, pt, box):
+    """Remove and return the polygon ([outer, hole, ...]) of `polys` whose outer ring holds
+    pt=(lon, lat), if it fits inside box=(minx, miny, maxx, maxy); else None."""
+    for k, poly in enumerate(polys):
+        o = np.asarray(poly[0], dtype=float)
+        if _in_ring(pt[0], pt[1], o):
+            if o[:, 0].min() >= box[0] and o[:, 1].min() >= box[1] and o[:, 0].max() <= box[2] and o[:, 1].max() <= box[3]:
+                return polys.pop(k)
+            return None
+    return None
+
+
+def polys_bbox(polys):
+    o = np.concatenate([np.asarray(p[0], dtype=float) for p in polys])
+    return (o[:, 0].min(), o[:, 1].min(), o[:, 0].max(), o[:, 1].max())
 
 
 def point_iso(borders, px, py):

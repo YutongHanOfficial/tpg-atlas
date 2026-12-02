@@ -81,10 +81,12 @@ def main():
             out.pop()
         return out if len(out) >= 4 else None
 
-    def rings_of(geom):
+    def polys_of(geom):
+        t = geom.get("type"); cs = geom.get("coordinates")
+        return list([cs] if t == "Polygon" else (cs if t == "MultiPolygon" else []))
+
+    def rings_of(polys):
         out = []
-        t = geom["type"]; cs = geom["coordinates"]
-        polys = [cs] if t == "Polygon" else (cs if t == "MultiPolygon" else [])
         for poly in polys:
             for ring in poly:
                 r = simplify_ring(ring)
@@ -92,13 +94,25 @@ def main():
                     out.append(r)
         return out
 
-    countries, matched, unmatched = [], 0, []
+    feats = []
     for ft in gj["features"]:
         props = ft.get("properties", {})
         nm, iso = match(props)
         if (props.get("ISO_A3") or props.get("ADM0_A3") or "").upper() == "ATA" or nm == "Antarctica":
             continue  # drop Antarctica
-        rings = rings_of(ft.get("geometry") or {})
+        feats.append((nm, iso, props, polys_of(ft.get("geometry") or {})))
+    # Crimea -> Ukraine: the same piece gen_geo.py moves in the border lookup behind every guess
+    from gen_geo import MOVE_PIECES, take_piece
+    for src, dst, pt, box in MOVE_PIECES:
+        s = [f for f in feats if f[1] == src]; d = [f for f in feats if f[1] == dst]
+        piece = take_piece(s[0][3], pt, box) if (s and d) else None
+        if piece is not None:
+            d[0][3].append(piece)
+        print("moved the %s piece at %s to %s: %s" % (src, pt, dst, piece is not None))
+
+    countries, matched, unmatched = [], 0, []
+    for nm, iso, props, polys in feats:
+        rings = rings_of(polys)
         if not rings:
             continue
         rec = {"g": rings}

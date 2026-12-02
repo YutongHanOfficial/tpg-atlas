@@ -251,7 +251,7 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 <script>document.write('<script src="ver.js?cb='+Date.now()+'" charset="utf-8"><\/script>');</script>
 <script>document.write('<script src="points.js?v='+(window.__pv||'0')+'" charset="utf-8"><\/script>');</script>
 <script>document.write('<script src="stats_geo.js?v='+(window.__pv||'0')+'" charset="utf-8"><\/script>');</script>
-<script src="world.js" charset="utf-8"></script>
+<script src="world.js?v=2" charset="utf-8"></script>
 <script>
 (function(){
 "use strict";
@@ -496,7 +496,7 @@ function renderMap(){
 // Which subdivision each guess is in comes from stats_geo.js (rebuilt with every data update; the same
 // data "Where guesses landed" lists), so the map covers every guess, new rounds included, and always
 // agrees with that list. world_sub.js holds only the shapes, named the same way (build_world_sub.py).
-var SUBV='2',SUB=null,GSUB2=null,SGN=0,TS=null,subLoading=false,SUBbb=null,curSubCount=null,subHover=0,subPick=0,rActive=-1;
+var SUBV='3',SUB=null,GSUB2=null,SGN=0,TS=null,subLoading=false,SUBbb=null,curSubCount=null,subHover=0,subPick=0,rActive=-1;
 var subDots=[],subWH=[1,1],DOT_R=2.6,DOT_GAP=6;   // dots drawn for lit subdivisions too small to see: [id, x, y] in canvas px
 function initSub(){
   SUB=window.TPG_SUB;var R=SUB.r,byKey=Object.create(null),i,j;
