@@ -20,7 +20,7 @@ NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geoj
 UA = "tpg-atlas-build"
 ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 AMAP = {c: i for i, c in enumerate(ALPHA)}
-EPS = 0.08
+EPS = 0.04
 
 
 def dl(url, dest):
@@ -202,7 +202,7 @@ def main():
         if fi is not None:
             ts[str(t[2])] = rid(fi)
 
-    r = []
+    r = []; boxed = 0
     for fi in reg_list:
         f = feats[fi]; g = []
         for rings in f["polys"]:
@@ -210,7 +210,12 @@ def main():
                 s = simp_ring(ring, EPS)
                 if s:
                     g.append(s)
+        if not g:  # too small to survive simplification -> a small marker box at its centroid
+            cx, cy = f["cen"]; d = 0.05; boxed += 1
+            g = [[[round(cx - d, 3), round(cy - d, 3)], [round(cx + d, 3), round(cy - d, 3)],
+                  [round(cx + d, 3), round(cy + d, 3)], [round(cx - d, 3), round(cy + d, 3)]]]
         r.append({"nm": f["en"], "c": f["cn"], "g": g})
+    print("marker-boxed (too small to draw) regions:", boxed)
     gw, gsub = pack(gsub_ids)
     out = {"gen": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d"),
            "gN": len(pts), "r": r, "gw": gw, "gsub": gsub, "ts": ts}

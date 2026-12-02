@@ -124,14 +124,14 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .mapctl button{width:28px;height:28px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);color:var(--muted);font-size:17px;font-weight:700;border-radius:7px;cursor:pointer;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
 .mapctl button:hover{color:var(--ink);border-color:var(--faint)}
 .mapnote{color:var(--faint);font-size:11px;margin-top:7px}
-.mapwrap path{stroke:#0a0f18;stroke-width:.15;stroke-linejoin:round;cursor:pointer;transition:fill .18s var(--ease)}
-.mapwrap path:hover{stroke:var(--ink);stroke-width:.5}
-.mapwrap circle{stroke:#0a0f18;stroke-width:.25;cursor:pointer;transition:fill .18s var(--ease)}
+.mapwrap path{stroke:#0a0f18;stroke-width:.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;cursor:pointer;transition:fill .18s var(--ease)}
+.mapwrap path:hover{stroke:#fff;stroke-width:1.6}
+.mapwrap circle{stroke:#0a0f18;stroke-width:.6;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .18s var(--ease)}
 .maplegend{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--faint);flex-wrap:wrap}
 .maplegend .ramp{height:9px;width:140px;border-radius:5px;border:1px solid var(--line)}
 .maplegend b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 .maplegend .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue);vertical-align:middle;margin-right:4px}
-.mapwrap path.base{fill:#101826;stroke:#0a0f18;stroke-width:.1;pointer-events:none}
+.mapwrap path.base{fill:#101826;stroke:#1b2840;stroke-width:.4;vector-effect:non-scaling-stroke;pointer-events:none}
 .maploading{padding:46px 16px;text-align:center;color:var(--muted);font-size:13px}
 
 /* player explorer + custom search combobox */
@@ -440,7 +440,7 @@ function mapData(mode,sel){
 // ---- map pan/zoom (SVG viewBox) ----
 var mapVB=null,dragging=false,dragMoved=false,_pts={},_pinch=null,_dragLast=null;
 function vbStr(){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};return v.x.toFixed(2)+' '+v.y.toFixed(2)+' '+v.w.toFixed(2)+' '+v.h.toFixed(2);}
-function clampVB(v){v.w=Math.max(12,Math.min(VB_W,v.w));v.h=v.w*(VB_H/VB_W);v.x=Math.max(0,Math.min(VB_W-v.w,v.x));v.y=Math.max(0,Math.min(VB_H-v.h,v.y));return v;}
+function clampVB(v){v.w=Math.max(4,Math.min(VB_W,v.w));v.h=v.w*(VB_H/VB_W);v.x=Math.max(0,Math.min(VB_W-v.w,v.x));v.y=Math.max(0,Math.min(VB_H-v.h,v.y));return v;}
 function applyVB(){var s=document.querySelector('#mapBox svg');if(s)s.setAttribute('viewBox',vbStr());}
 function zoomAt(px,py,factor){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};var mx=v.x+px*v.w,my=v.y+py*v.h;var nw=v.w*factor;var nv={w:nw,h:nw*(VB_H/VB_W)};nv.x=mx-px*nv.w;nv.y=my-py*nv.h;mapVB=clampVB(nv);applyVB();}
 function zoomBtn(dir){if(dir==='reset'){mapVB=null;applyVB();return;}zoomAt(0.5,0.5,dir==='in'?0.7:1/0.7);}
