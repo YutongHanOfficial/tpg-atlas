@@ -88,7 +88,11 @@ def load_borders(data_dir):
     for ft in gj.get("features", []):
         props = ft.get("properties", {}) or {}
         iso = ""
-        for key in ("ISO_A2_EH", "ISO_A2", "WB_A2", "POSTAL"):
+        # Real ISO fields ONLY. WB_A2/POSTAL are NOT ISO codes and collide with
+        # unrelated countries' ISO codes (Somaliland POSTAL "SL"=Sierra Leone,
+        # N.Cyprus "CN"=China, Siachen "SG"=Singapore). De-facto states with no
+        # ISO fall through to the nearest-city fallback -> their sovereign parent.
+        for key in ("ISO_A2_EH", "ISO_A2"):
             v = (props.get(key) or "").strip().upper()
             if v and v != "-99":
                 iso = v; break

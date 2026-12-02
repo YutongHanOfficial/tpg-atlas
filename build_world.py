@@ -48,11 +48,14 @@ def main():
         "westernsahara": "Western Sahara", "falklandislands": "Falkland Islands",
         "capeverde": "Cabo Verde", "swaziland": "Eswatini", "bolivia": "Bolivia",
         "venezuela": "Venezuela", "tanzania": "Tanzania", "moldova": "Moldova",
-        "kosovo": "Kosovo", "somaliland": "Somalia",
+        "kosovo": "Kosovo", "somaliland": "Somalia", "northerncyprus": "Cyprus",
     }
 
     def match(props):
-        for k in ("ISO_A2_EH", "ISO_A2", "WB_A2", "POSTAL"):
+        # Real ISO fields ONLY — WB_A2/POSTAL are not ISO codes and collide with
+        # unrelated countries (Somaliland POSTAL "SL"=Sierra Leone, N.Cyprus
+        # "CN"=China). De-facto states with no ISO fall to the name/ALIAS pass below.
+        for k in ("ISO_A2_EH", "ISO_A2"):
             v = (props.get(k) or "").strip().upper()
             if v and v != "-99" and v in ISO2:
                 return ISO2[v], v

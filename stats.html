@@ -445,7 +445,7 @@ function mapData(mode,sel){
 var mapVB=null,dragging=false,dragMoved=false,_pts={},_pinch=null,_dragLast=null;
 function vbStr(){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};return v.x.toFixed(2)+' '+v.y.toFixed(2)+' '+v.w.toFixed(2)+' '+v.h.toFixed(2);}
 function clampVB(v){v.w=Math.max(4,Math.min(VB_W,v.w));v.h=v.w*(VB_H/VB_W);v.x=Math.max(0,Math.min(VB_W-v.w,v.x));v.y=Math.max(0,Math.min(VB_H-v.h,v.y));return v;}
-function applyVB(){if(mapLevel==='sub'){drawSub();return;}var s=document.querySelector('#mapBox svg');if(s)s.setAttribute('viewBox',vbStr());}
+function applyVB(){if(mapLevel==='sub'){drawSub();return;}var s=document.querySelector('#mapBox svg');if(s){s.setAttribute('viewBox',vbStr());rescaleDots();}}
 function zoomAt(px,py,factor){var v=mapVB||{x:0,y:0,w:VB_W,h:VB_H};var mx=v.x+px*v.w,my=v.y+py*v.h;var nw=v.w*factor;var nv={w:nw,h:nw*(VB_H/VB_W)};nv.x=mx-px*nv.w;nv.y=my-py*nv.h;mapVB=clampVB(nv);applyVB();}
 function zoomBtn(dir){if(dir==='reset'){mapVB=null;applyVB();return;}zoomAt(0.5,0.5,dir==='in'?0.7:1/0.7);}
 function wireZoom(host){
@@ -461,6 +461,10 @@ function wireZoom(host){
   svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);svg.addEventListener('pointerleave',function(e){if(!(e.pointerId in _pts))return;up(e);});
 }
 
+// small-territory dots: keep a constant on-screen size at any zoom (so they don't balloon when you zoom in)
+function dotPx(n){return 3.2+Math.log(n+1)*0.85;}
+function dotVbR(sr){var host=document.getElementById('mapBox'),w=(mapVB?mapVB.w:VB_W),pw=(host&&host.clientWidth)||760;return sr*(w/pw);}
+function rescaleDots(){var s=document.querySelector('#mapBox svg');if(!s)return;var cs=s.querySelectorAll('circle[data-sr]');for(var i=0;i<cs.length;i++){cs[i].setAttribute('r',dotVbR(parseFloat(cs[i].getAttribute('data-sr'))).toFixed(3));}}
 function renderMap(){
   var host=document.getElementById('mapBox');if(!host)return;
   if(mapLevel==='sub'){renderMapSub(host);return;}
@@ -472,8 +476,8 @@ function renderMap(){
   wpoly.forEach(function(c){var n=count[c.nm]||0;svg+='<path d="'+c.d+'" fill="'+fill(n,0.16)+'" data-c="'+esc(c.nm)+'"></path>';});
   var dots=Object.keys(sll);
   dots.forEach(function(nm){var s=sll[nm];if(!s[2])return;var lon=s[0]/s[2],lat=s[1]/s[2],n=count[nm]||0;
-    var r=Math.max(0.8,Math.min(3.0,0.6+Math.log(n+1)*0.45));
-    svg+='<circle cx="'+(lon+180).toFixed(1)+'" cy="'+(LAT_TOP-lat).toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+fill(n,0.55)+'" data-c="'+esc(nm)+'"></circle>';});
+    var sr=dotPx(n);
+    svg+='<circle cx="'+(lon+180).toFixed(2)+'" cy="'+(LAT_TOP-lat).toFixed(2)+'" r="'+dotVbR(sr).toFixed(3)+'" data-sr="'+sr.toFixed(2)+'" fill="'+fill(n,0.55)+'" fill-opacity="0.92" data-c="'+esc(nm)+'"></circle>';});
   svg+='</svg>';host.innerHTML=svg;wireZoom(host);
   // caption, legend, note
   var litCount=names.length;
