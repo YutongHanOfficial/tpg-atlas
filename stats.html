@@ -126,6 +126,8 @@ main{flex:1 1 auto;width:100%;max-width:1120px;margin:0 auto;padding:18px 0 40px
 .maplegend .ramp{height:9px;width:140px;border-radius:5px;border:1px solid var(--line)}
 .maplegend b{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 .maplegend .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue);vertical-align:middle;margin-right:4px}
+.mapwrap path.base{fill:#101826;stroke:#0a0f18;stroke-width:.1;pointer-events:none}
+.maploading{padding:46px 16px;text-align:center;color:var(--muted);font-size:13px}
 
 /* player explorer + custom search combobox */
 .explorer{border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}
@@ -248,7 +250,7 @@ var D=window.TPG,GEO=window.TPG_GEO||{cont:{},sub:{},subCc:{}},WORLD=(window.TPG
 if(!D){document.getElementById('sub').textContent='Could not load data. Please refresh.';return;}
 var P=D.pts,countries=D.countries,players=D.players,roundN=D.roundN,truth=D.truth,meta=D.meta;
 var MI=0.621371,N=P.length,cont=GEO.cont||{};
-var unit='mi',curSeason=null,curPlayer=null,mapMode='guesses';
+var unit='mi',curSeason=null,curPlayer=null,mapMode='guesses',mapLevel='country';
 function conv(km){return unit==='mi'?km*MI:km;}
 function fmtN(n){return Math.round(n).toLocaleString('en-US');}
 function fmt2(n){return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -432,6 +434,7 @@ function mapData(mode,sel){
 }
 function renderMap(){
   var host=document.getElementById('mapBox');if(!host)return;
+  if(mapLevel==='sub'){renderMapSub(host);return;}
   var md=mapData(mapMode,curSeason),count=md.count,sll=md.sll;
   var names=Object.keys(count),mx=1;names.forEach(function(k){if(count[k]>mx)mx=count[k];});
   var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
@@ -455,6 +458,60 @@ function renderMap(){
     showTip('<b>'+esc(c)+'</b><div class="d">'+body+'</div>',e.clientX,e.clientY);};
   host.onmouseleave=hideTip;
 }
+
+// ---- subdivision level (lazy-loaded admin-1 geometry) ----
+function projPathFromRings(g){var d='';for(var r=0;r<g.length;r++){var ring=g[r];for(var k=0;k<ring.length;k++){var x=ring[k][0]+180,y=LAT_TOP-ring[k][1];d+=(k?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);}d+='Z';}return d;}
+var SUB=null,SUBpaths=null,GSUB2=null,SGN=0,subLoading=false;
+function initSub(){
+  SUB=window.TPG_SUB;var s=SUB.gsub,w=SUB.gw,n=SUB.gN||0;GSUB2=new Int32Array(n);var pos=0;
+  for(var i=0;i<n;i++){var v=0;for(var c=0;c<w;c++){v=v*64+(AMAP[s.charAt(pos++)]||0);}GSUB2[i]=v;}
+  SGN=Math.min(n,N);SUBpaths=SUB.r.map(function(rg){return projPathFromRings(rg.g);});
+}
+function ensureSub(cb){
+  if(SUB){cb();return;}
+  if(window.TPG_SUB){initSub();cb();return;}
+  if(subLoading)return;subLoading=true;
+  var s=document.createElement('script');s.src='world_sub.js';s.charset='utf-8';
+  s.onload=function(){if(window.TPG_SUB)initSub();cb();};
+  s.onerror=function(){var h=document.getElementById('mapBox');if(h)h.innerHTML='<div class="maploading">Could not load subdivision data — try again.</div>';};
+  document.head.appendChild(s);
+}
+function subData(mode,sel){var count=Object.create(null);
+  if(mode==='guesses'){if(GSUB2)for(var i=0;i<SGN;i++){var p=P[i];if(sel!==null&&p[2]!==sel)continue;var k=GSUB2[i];if(k)count[k]=(count[k]||0)+1;}}
+  else{var ts=(SUB&&SUB.ts)||{};truth.forEach(function(t){if(sel!==null&&t[3]!==sel)return;var k=ts[t[2]];if(k)count[k]=(count[k]||0)+1;});}
+  return count;}
+function renderMapSub(host){
+  if(!SUB){host.innerHTML='<div class="maploading">Loading first-level subdivisions&hellip;</div>';document.getElementById('mapCap').textContent='Loading first-level subdivisions…';document.getElementById('mapLegend').innerHTML='';}
+  ensureSub(function(){if(mapLevel==='sub')drawSub(document.getElementById('mapBox'));});
+}
+function drawSub(host){
+  if(!host||!SUB)return;
+  var count=subData(mapMode,curSeason),mx=1,k;for(k in count)if(count[k]>mx)mx=count[k];
+  var full=mapMode==='guesses'?[96,170,230]:[54,205,150],base=[21,30,46];
+  function fill(n){var t=0.22+0.78*(Math.log(n+1)/Math.log(mx+1));return'rgb('+Math.round(base[0]+(full[0]-base[0])*t)+','+Math.round(base[1]+(full[1]-base[1])*t)+','+Math.round(base[2]+(full[2]-base[2])*t)+')';}
+  var svg='<svg viewBox="0 0 '+VB_W+' '+VB_H+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World subdivision coverage map">';
+  for(var w=0;w<wpoly.length;w++)svg+='<path class="base" d="'+wpoly[w].d+'"></path>';
+  for(k in count)svg+='<path d="'+SUBpaths[k-1]+'" fill="'+fill(count[k])+'" data-r="'+k+'"></path>';
+  svg+='</svg>';host.innerHTML=svg;
+  var lit=Object.keys(count).length;
+  document.getElementById('mapCap').innerHTML=mapMode==='guesses'
+    ?('First-level subdivisions <b>guessed in</b> — <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Brighter = more guesses. Click one to see who guessed there.')
+    :('First-level subdivisions the game has <b>targeted</b> — <b>'+fmtN(lit)+'</b> lit'+(curSeason!==null?' this season':'')+'. Click one for its rounds.');
+  document.getElementById('mapLegend').innerHTML='<span>fewer</span><span class="ramp" style="background:linear-gradient(90deg,'+fill(1)+','+fill(mx)+')"></span><span>more</span> &middot; <b>'+fmtN(mx)+'</b> max &middot; country borders dimmed';
+  host.onmousemove=function(e){var el=e.target.closest('[data-r]');if(!el){hideTip();return;}var kk=+el.getAttribute('data-r'),rg=SUB.r[kk-1],n=count[kk]||0;
+    showTip('<b>'+esc(rg.nm)+'</b><div class="d">'+esc(rg.c)+' &middot; '+fmtN(n)+(mapMode==='guesses'?(' guess'+(n===1?'':'es')):(' round'+(n===1?'':'s')))+' &middot; <span style="color:var(--faint)">click for '+(mapMode==='guesses'?'visitors':'rounds')+'</span></div>',e.clientX,e.clientY);};
+  host.onmouseleave=hideTip;
+}
+function showSubRounds(k,x,y){var rg=SUB.r[k-1],ts=(SUB&&SUB.ts)||{},rs=[];
+  truth.forEach(function(t){if(curSeason!==null&&t[3]!==curSeason)return;if(ts[t[2]]!==k)return;rs.push({rn:t[2],n:roundN[t[2]]||0});});
+  if(!rs.length)return;rs.sort(function(a,b){return a.rn-b.rn;});
+  var h='<h4>'+esc(rg.nm)+'</h4><div class="vsub">'+esc(rg.c)+' &middot; '+fmtN(rs.length)+' round'+(rs.length===1?'':'s')+' targeted here'+(curSeason!==null?(' &middot; Season '+curSeason):'')+'</div>';
+  h+=rs.slice(0,20).map(function(r){return'<div class="vrow"><a href="./?round='+r.rn+'">R'+r.rn+' ↗</a><span class="vc">'+fmtN(r.n)+' <small>guesses</small></span></div>';}).join('');
+  if(rs.length>20)h+='<div class="vmore">+ '+fmtN(rs.length-20)+' more</div>';
+  openVPop(h,x,y);}
+function syncMapToggles(){var t=document.getElementById('cMap');if(!t)return;
+  t.querySelectorAll('[data-mapmode]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-mapmode')===mapMode));});
+  t.querySelectorAll('[data-maplevel]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-maplevel')===mapLevel));});}
 
 // ---- visitor / rounds drill-down popover ----
 var vpop=null;
@@ -507,6 +564,9 @@ function renderGrid(d){
      '<div class="maptop"><div class="seg sm" role="group" aria-label="Map mode">'+
        '<button data-mapmode="targets" aria-pressed="'+(mapMode==='targets')+'">Targets</button>'+
        '<button data-mapmode="guesses" aria-pressed="'+(mapMode==='guesses')+'">Guesses</button></div>'+
+       '<div class="seg sm" role="group" aria-label="Map level">'+
+       '<button data-maplevel="country" aria-pressed="'+(mapLevel==='country')+'">Countries</button>'+
+       '<button data-maplevel="sub" aria-pressed="'+(mapLevel==='sub')+'">Subdivisions</button></div>'+
        '<span class="cap" id="mapCap"></span></div>'+
      '<div class="mapwrap" id="mapBox"></div><div class="maplegend" id="mapLegend"></div></section>';
   // targets: countries
@@ -698,7 +758,9 @@ document.addEventListener('click',function(e){
   var pk=e.target.closest('[data-pick]');
   if(pk){e.preventDefault();closeVPop();selectPlayer(pk.getAttribute('data-pick'),true);return;}
   var mm=e.target.closest('[data-mapmode]');
-  if(mm){mapMode=mm.getAttribute('data-mapmode');renderMap();return;}
+  if(mm){mapMode=mm.getAttribute('data-mapmode');syncMapToggles();renderMap();return;}
+  var ml=e.target.closest('[data-maplevel]');
+  if(ml){mapLevel=ml.getAttribute('data-maplevel');syncMapToggles();renderMap();return;}
   var bv=e.target.closest('[data-vk]');
   if(bv){var kind=bv.getAttribute('data-vkind'),name=bv.getAttribute('data-vk'),country=bv.getAttribute('data-vcountry')||'';
     if(kind==='country')showVisitors('Who guessed in '+name,function(i){return gsubC[GSUB[i]]===name;},e.clientX,e.clientY);
@@ -708,6 +770,11 @@ document.addEventListener('click',function(e){
   if(mc){var c=mc.getAttribute('data-c');hideTip();
     if(mapMode==='guesses')showVisitors('Who guessed in '+c,function(i){return gsubC[GSUB[i]]===c;},e.clientX,e.clientY);
     else showRounds(c,e.clientX,e.clientY);
+    return;}
+  var sr=e.target.closest('#mapBox [data-r]');
+  if(sr){var rk=+sr.getAttribute('data-r');hideTip();
+    if(mapMode==='guesses')showVisitors('Who guessed in '+SUB.r[rk-1].nm+', '+SUB.r[rk-1].c,function(i){return i<SGN&&GSUB2[i]===rk;},e.clientX,e.clientY);
+    else showSubRounds(rk,e.clientX,e.clientY);
     return;}
   if(vpop&&!e.target.closest('.vpop'))closeVPop();});
 window.addEventListener('resize',function(){if(vpop)closeVPop();});
